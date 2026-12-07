@@ -104,6 +104,12 @@ final class InteractionComparison: XCTestCase {
     continueAfterFailure = false
     let app = launch("ocr-fixture")
     defer { app.terminate() }
+    let searchField = app.textFields.firstMatch
+    if !searchField.waitForExistence(timeout: 3) {
+      // The first fixture window can lose focus when the runner is starting its desktop.
+      app.typeKey("c", modifierFlags: [.command, .shift])
+      XCTAssertTrue(searchField.waitForExistence(timeout: 5), app.debugDescription)
+    }
 
     if usesFolders {
       let folder = app.buttons.matching(identifier: "history-group-row").firstMatch

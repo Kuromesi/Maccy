@@ -1,3 +1,4 @@
+from base64 import b64encode
 from pathlib import Path
 import json
 import re
@@ -16,6 +17,7 @@ fixture = r"""
         Defaults[.pasteByDefault] = false
         Defaults[.pinTo] = .top
         Defaults[.showFooter] = true
+        Defaults[.popupPosition] = .center
         Defaults[.windowSize] = NSSize(width: 365, height: 360)
         Defaults[.openPreviewAutomatically] = true
         Defaults[.previewDelay] = 300
@@ -33,20 +35,9 @@ fixture = r"""
           return state.history.add(item)
         }
 
-        @MainActor func addImage(_ recognizedText: String) throws -> HistoryItemDecorator {
-          let image = NSImage(size: NSSize(width: 196, height: 68), flipped: false) { bounds in
-            (recognizedText.isEmpty ? NSColor.systemBlue : NSColor.white).setFill()
-            NSBezierPath.fill(bounds)
-            if !recognizedText.isEmpty {
-              (recognizedText as NSString).draw(
-                in: bounds.insetBy(dx: 10, dy: 10),
-                withAttributes: [.font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black]
-              )
-            }
-            return true
-          }
+        @MainActor func addImage(_ png: String, recognizedText: String) throws -> HistoryItemDecorator {
           let item = HistoryItem(contents: [
-            HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation!)
+            HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: Data(base64Encoded: png)!)
           ])
           // The fixture controls whether the image already has OCR results.
           item.title = recognizedText
@@ -55,8 +46,8 @@ fixture = r"""
         }
 
         if CommandLine.arguments.contains("ocr-fixture") {
-          let unlabeledImage = try addImage("")
-          let recognizedImage = try addImage("Invoice 42")
+          let unlabeledImage = try addImage("__BLANK_PNG__", recognizedText: "")
+          let recognizedImage = try addImage("__INVOICE_PNG__", recognizedText: "Invoice 42")
           /* optional image grouping */
         } else if CommandLine.arguments.contains("group-only-fixture") {
           let archived = try add("Only archived example")
@@ -75,6 +66,10 @@ fixture = r"""
     }
     #endif
 """
+for image in ("blank", "invoice"):
+    data = Path(__file__).with_name(f"{image}.png").read_bytes()
+    fixture = fixture.replace(f"__{image.upper()}_PNG__", b64encode(data).decode("ascii"))
+
 groups = {
     "image grouping": """try state.history.move(unlabeledImage, toGroupNamed: "Images")
           try state.history.move(recognizedImage, toGroupNamed: "Images")
