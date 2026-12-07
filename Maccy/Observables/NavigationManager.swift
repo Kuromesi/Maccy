@@ -218,7 +218,11 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   func selectInitialRow() {
-    select(row: history.scrollRows.first ?? history.visiblePins.first.map(HistoryRow.item))
+    if let item = history.scrollRows.first?.entry ?? history.visiblePins.first {
+      select(item: item)
+    } else {
+      select(row: history.scrollRows.first)
+    }
   }
 
   private func selectInHistory(_ item: HistoryItemDecorator) {

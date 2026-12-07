@@ -504,7 +504,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
     if let destination { expandedGroup = destination }
     refreshVisibleItems()
-    AppState.shared.navigator.select(item: item)
+    if items.contains(item) {
+      AppState.shared.navigator.select(item: item)
+    } else {
+      AppState.shared.navigator.highlightFirst()
+    }
     AppState.shared.popup.needsResize = true
   }
 

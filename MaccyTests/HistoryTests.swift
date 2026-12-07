@@ -81,8 +81,11 @@ extension SharedStateTests {
       try history.rename(restored, to: "")
       #expect(restored.title == "git status")
       #expect(restored.item.alias == nil)
-      history.searchQuery = ""
       try history.move(restored, toGroupNamed: nil)
+      #expect(!history.items.contains(restored))
+      #expect(AppState.shared.navigator.leadHistoryItem?.item.title == "git diff")
+      history.searchQuery = ""
+      history.expand(commands)
       #expect(history.scrollRows.compactMap(\.entry).contains(restored))
       #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
     }
