@@ -1,6 +1,11 @@
 "search_placeholder" = "type to search…";
 "group_section" = "Groups";
 "group_recent" = "Recent copies";
+"group_type_text" = "Text";
+"group_type_image" = "Images";
+"group_type_file" = "Files";
+"group_last_copy" = "Last copied in this group";
+"group_empty_hint" = "Right-click a clipboard entry and choose Move to Group to add it here.";
 "group_rename" = "Rename…";
 "group_original" = "Original";
 "group_done" = "Done";

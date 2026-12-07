@@ -197,7 +197,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) {
     AppState.shared.preview.enableAutoOpen()
 
-    if AppState.shared.navigator.leadHistoryItem != nil {
+    if AppState.shared.navigator.hasPreview {
       AppState.shared.preview.startAutoOpen()
     }
   }

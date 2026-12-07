@@ -65,6 +65,7 @@ struct HistoryListView: View {
     let rows = appState.history.scrollRows
     let historyEmpty = rows.isEmpty
     let hasGroups = !appState.history.isFiltered && !appState.history.groups.isEmpty
+    let firstRecent = appState.history.firstRecentItem
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
@@ -90,6 +91,29 @@ struct HistoryListView: View {
         Spacer()
           .frame(height: Popup.verticalSeparatorPadding)
       }
+
+      if hasGroups {
+        Button(action: appState.history.toggleGroupSection) {
+          HStack(spacing: 5) {
+            Image(systemName: appState.history.groupSectionCollapsed ? "chevron.right" : "chevron.down")
+              .font(.caption2)
+            Text("group_section")
+            Text(appState.history.groups.count.formatted()).monospacedDigit()
+          }
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 3)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("group_section"))
+        .accessibilityValue(appState.history.groupSectionCollapsed ? Text("group_collapsed") : Text("group_expanded"))
+        .accessibilityIdentifier("history-group-section")
+        .disabled(appState.editingText)
+        .excludeFromWindowMovableByBackground()
+      }
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)
@@ -100,11 +124,10 @@ struct HistoryListView: View {
           VStack(alignment: .leading, spacing: 0) {
             switch row {
             case .item(let item):
-              if hasGroups && index == 0 { sectionLabel("group_recent") }
+              if hasGroups && item == firstRecent { sectionLabel("group_recent") }
               HistoryItemView(item: item, previous: previous?.entry, next: next?.entry, index: index)
                 .padding(.leading, hasGroups && item.item.group != nil ? 18 : 0)
             case .group(let group, let count):
-              if group == appState.history.groups.first { sectionLabel("group_section") }
               HistoryGroupRow(group: group, count: count)
             }
           }

@@ -28,15 +28,18 @@ struct HistoryGroupRow: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(selected ? Color.white : .primary)
-    .background(selected ? Color.accentColor.opacity(0.8) : .clear, in: .rect(cornerRadius: Popup.cornerRadius))
+    .background(selected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
+                in: .rect(cornerRadius: Popup.cornerRadius))
     .accessibilityLabel(Text(verbatim: group.name))
     .accessibilityValue(expanded ? Text("group_expanded") : Text("group_collapsed"))
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("history-group-row")
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
+    .hoverSelectionId(group.rowID)
     .onMouseMove {
-      guard !appState.editingText, !appState.navigator.isDragAndDropInProgress else { return }
+      guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
+            !appState.navigator.isMultiSelectInProgress else { return }
       appState.navigator.isKeyboardNavigating = false
       if appState.navigator.selectedGroup != group { appState.navigator.selectGroup(group) }
       hoverPending = appState.history.expandedGroup != group

@@ -127,6 +127,9 @@ class SlideoutController {
   func computePlacement(window: NSWindow, for size: NSSize) -> SlideoutPlacement {
     guard let screen = window.screen?.frame else { return placement }
     let windowFrame = window.frame
+    if !AppState.shared.history.groups.isEmpty && windowFrame.minX - slideoutWidth >= screen.minX {
+      return .left
+    }
     if windowFrame.minX + size.width > screen.maxX {
       return .left
     } else {
@@ -146,8 +149,7 @@ class SlideoutController {
 
   func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
     if !state.isOpen {
-      let navigator = AppState.shared.navigator
-      guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
+      guard AppState.shared.navigator.hasPreview else { return }
     }
 
     if trigger == .manual {

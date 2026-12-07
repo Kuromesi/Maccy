@@ -17,6 +17,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var pasteStack: PasteStack?
   private(set) var groups: [HistoryGroup] = []
   private(set) var expandedGroup: HistoryGroup?
+  private(set) var groupSectionCollapsed = Defaults[.groupSectionCollapsed] {
+    didSet { Defaults[.groupSectionCollapsed] = groupSectionCollapsed }
+  }
   private(set) var scrollRows: [HistoryRow] = []
   private(set) var visiblePins: [HistoryItemDecorator] = []
   var isFiltered: Bool { !searchQuery.isEmpty }
@@ -43,6 +46,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var availablePins: [String] { pinManager.availablePins }
 
   var firstStoredUnpinnedItem: HistoryItemDecorator? { allUnpinnedItems.first }
+  var firstRecentItem: HistoryItemDecorator? {
+    isFiltered ? unpinnedItems.first : unpinnedItems.first { $0.item.group == nil }
+  }
 
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
@@ -502,7 +508,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       groups.append(destination)
       groups.sort { $0.name < $1.name }
     }
-    if let destination { expandedGroup = destination }
+    if let destination {
+      if groupSectionCollapsed { groupSectionCollapsed = false }
+      expandedGroup = destination
+    }
     refreshVisibleItems()
     if items.contains(item) {
       AppState.shared.navigator.select(item: item)
@@ -516,6 +525,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     guard expandedGroup != group else { return }
     expandedGroup = group
     updateUnpinnedShortcuts()
+    AppState.shared.popup.needsResize = true
+  }
+
+  func toggleGroupSection() {
+    groupSectionCollapsed.toggle()
+    updateUnpinnedShortcuts()
+    let navigator = AppState.shared.navigator
+    if groupSectionCollapsed {
+      if navigator.selectedGroup != nil || navigator.leadHistoryItem?.item.group != nil {
+        navigator.selectInitialRow()
+      }
+    } else if let first = scrollRows.first {
+      if navigator.leadSelection == nil {
+        navigator.select(row: first)
+      } else {
+        navigator.scrollTarget = first.id
+      }
+    }
     AppState.shared.popup.needsResize = true
   }
 
@@ -653,23 +680,27 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func updateUnpinnedShortcuts() {
-    if isFiltered || groups.isEmpty {
-      visiblePins = pinnedItems
-      scrollRows = unpinnedItems.map(HistoryRow.item)
-    } else {
-      visiblePins = pinnedItems.filter { $0.item.group == nil }
+    let showGroups = !isFiltered && !groups.isEmpty
+    visiblePins = showGroups ? pinnedItems.filter { $0.item.group == nil } : pinnedItems
+    let recent = showGroups ? unpinnedItems.filter { $0.item.group == nil } : unpinnedItems
+    var folders: [HistoryRow] = []
+    var visibleMembers: [HistoryItemDecorator] = []
+    if showGroups && !groupSectionCollapsed {
       let sections = Dictionary(grouping: items, by: { $0.item.group?.name })
-      var rows = unpinnedItems.filter { $0.item.group == nil }.map(HistoryRow.item)
       for group in groups {
         let members = sections[group.name] ?? []
-        rows.append(.group(group, count: members.count))
-        if group == expandedGroup { rows.append(contentsOf: members.map(HistoryRow.item)) }
+        folders.append(.group(group, count: members.count))
+        if group == expandedGroup {
+          visibleMembers = members
+          folders.append(contentsOf: members.map(HistoryRow.item))
+        }
       }
-      scrollRows = rows
     }
+    scrollRows = folders + recent.map(HistoryRow.item)
 
     for item in numberedItems where item.isUnpinned { item.shortcuts = [] }
-    numberedItems = Array(scrollRows.lazy.compactMap(\.entry).filter { $0.isUnpinned && $0.isVisible }.prefix(9))
+    let candidates = ConcatenatedCollection(recent, visibleMembers)
+    numberedItems = Array(candidates.lazy.filter { $0.isUnpinned && $0.isVisible }.prefix(9))
     for (index, item) in numberedItems.enumerated() {
       item.shortcuts = KeyShortcut.create(character: String(index + 1))
     }

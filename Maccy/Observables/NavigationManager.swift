@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 @Observable
-class NavigationManager { // swiftlint:disable:this type_body_length
+class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_length
   private var history: History
   private var footer: Footer
 
@@ -19,7 +19,9 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   var scrollTarget: UUID?
+  var items: [HistoryItemDecorator] { history.navigationRows.compactMap(\.entry) }
   private(set) var selectedGroup: HistoryGroup?
+  var hasPreview: Bool { selectedGroup != nil || leadHistoryItem != nil || pasteStackSelected }
   var leadSelection: UUID? {
     if let selectedGroup { return selectedGroup.rowID }
     if let item = leadHistoryItem {
@@ -145,7 +147,7 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     var newSelectionState = selection
 
     if isRange {
-      if let itemRange = history.visibleBetween(
+      if let itemRange = visibleBetween(
         from: fromItem,
         to: toItem,
         inOrder: false
@@ -202,9 +204,12 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func selectGroup(_ group: HistoryGroup) {
     hoverSelectionWhileKeyboardNavigating = nil
+    guard selectedGroup != group else { return }
     selectWithoutScrolling()
     selectedGroup = group
     announceForAccessibility { group.name }
+    AppState.shared.preview.resetAutoOpenSuppression()
+    AppState.shared.preview.startAutoOpen()
   }
 
   func select(row: HistoryRow?) {
@@ -218,8 +223,9 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   func selectInitialRow() {
-    if let item = history.scrollRows.first?.entry ?? history.visiblePins.first {
-      select(item: item)
+    if let item = history.firstRecentItem ?? history.visiblePins.first {
+      selectWithoutScrolling(item: item)
+      scrollTarget = history.scrollRows.first?.id
     } else {
       select(row: history.scrollRows.first)
     }
@@ -337,8 +343,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func extendHighlightToNext() {
     if let leadSelection,
-       let leadItem = history.firstVisibleItem(where: {$0.id == leadSelection}) {
-      guard let nextItem = history.visibleItem(after: leadItem) else { return }
+       let leadItem = firstVisibleItem(where: {$0.id == leadSelection}) {
+      guard let nextItem = visibleItem(after: leadItem) else { return }
       extendHistorySelectionFromKeyboardNavigation(from: leadItem, to: nextItem, isRange: false)
     } else {
       highlightNext()
@@ -347,8 +353,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func extendHighlightToPrevious() {
     if let leadSelection,
-       let leadItem = history.firstVisibleItem(where: {$0.id == leadSelection}) {
-      guard let nextItem = history.visibleItem(before: leadItem) else { return }
+       let leadItem = firstVisibleItem(where: {$0.id == leadSelection}) {
+      guard let nextItem = visibleItem(before: leadItem) else { return }
       extendHistorySelectionFromKeyboardNavigation(from: leadItem, to: nextItem, isRange: false)
     } else {
       highlightPrevious()
@@ -357,8 +363,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func extendHighlightToFirst() {
     if let leadSelection,
-       let leadItem = history.firstVisibleItem(where: {$0.id == leadSelection}) {
-      guard let nextItem = history.firstVisibleItem else { return }
+       let leadItem = firstVisibleItem(where: {$0.id == leadSelection}) {
+      guard let nextItem = firstVisibleItem else { return }
       extendHistorySelectionFromKeyboardNavigation(from: leadItem, to: nextItem, isRange: true)
     } else {
       highlightFirst()
@@ -367,8 +373,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func extendHighlightToLast() {
     if let leadSelection,
-       let leadItem = history.firstVisibleItem(where: {$0.id == leadSelection}) {
-      guard let nextItem = history.lastVisibleItem else { return }
+       let leadItem = firstVisibleItem(where: {$0.id == leadSelection}) {
+      guard let nextItem = lastVisibleItem else { return }
       extendHistorySelectionFromKeyboardNavigation(from: leadItem, to: nextItem, isRange: true)
     } else {
       highlightFirst()

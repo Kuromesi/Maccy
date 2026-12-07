@@ -187,6 +187,10 @@ class HistoryItem {
     return data
   }
 
+  var hasImageRepresentation: Bool {
+    contents.contains { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) } || universalClipboardImage
+  }
+
   var image: NSImage? {
     if let img = cachedDecodedImage {
       return img

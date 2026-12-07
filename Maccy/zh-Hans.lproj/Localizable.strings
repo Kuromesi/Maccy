@@ -1,6 +1,11 @@
 "search_placeholder" = "搜索…";
 "group_section" = "分组";
 "group_recent" = "最近复制";
+"group_type_text" = "文本";
+"group_type_image" = "图片";
+"group_type_file" = "文件";
+"group_last_copy" = "组内最近复制";
+"group_empty_hint" = "右键点击剪贴板条目，选择「移动到分组」即可添加到这里。";
 "group_rename" = "重命名…";
 "group_original" = "原文";
 "group_done" = "完成";
