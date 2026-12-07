@@ -49,7 +49,8 @@ fixture = r"""
           let unlabeledImage = try addImage("__BLANK_PNG__", recognizedText: "")
           let recognizedImage = try addImage("__INVOICE_PNG__", recognizedText: "Invoice 42")
           /* optional image grouping */
-        } else if CommandLine.arguments.contains("group-only-fixture") {
+        } else if CommandLine.arguments.contains("group-only-fixture") ||
+                    CommandLine.arguments.contains("group-only-with-footer-fixture") {
           let archived = try add("Only archived example")
           /* optional archived-only grouping */
         } else {

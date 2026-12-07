@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import XCTest
 
 @MainActor
@@ -75,7 +76,7 @@ final class InteractionComparison: XCTestCase {
       XCTAssertTrue(rename.waitForExistence(timeout: 5), app.debugDescription)
       let row = command.frame
       let pencil = rename.frame
-      attach("pencil-geometry", "row=\(row) pencil=\(pencil) hittable=\(rename.isHittable)")
+      attach("pencil-geometry", "row=\(row) pencil=\(pencil) hittable=\(rename.isHittable) AXTrusted=\(AXIsProcessTrusted())")
       let middle = CGPoint(x: pencil.midX, y: pencil.midY)
       XCTAssertTrue(row.contains(middle), "The accessible pencil must be inside the selected row.")
       let target = command.coordinate(withNormalizedOffset: CGVector(
@@ -157,14 +158,27 @@ final class InteractionComparison: XCTestCase {
   }
 
   func testFoldedOnlyGroupsKeepClipboardOnEmptyReturn() throws {
+    try assertEmptyReturnAfterFoldingGroup(withFooter: false)
+  }
+
+  func testFoldedOnlyGroupsWithDefaultFooterKeepClipboardOnEmptyReturn() throws {
+    try assertEmptyReturnAfterFoldingGroup(withFooter: true)
+  }
+
+  private func assertEmptyReturnAfterFoldingGroup(withFooter: Bool) throws {
     try XCTSkipUnless(usesFolders, "Only the personal edition has a collapsible group section.")
     continueAfterFailure = false
-    let app = launch("group-only-fixture")
+    let app = launch(withFooter ? "group-only-with-footer-fixture" : "group-only-fixture")
     defer { app.terminate() }
     let section = app.buttons["history-group-section"]
     let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
     XCTAssertTrue(section.waitForExistence(timeout: 8), app.debugDescription)
     XCTAssertTrue(folder.exists)
+    if withFooter {
+      hover(folder)
+      let preview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
+      XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
+    }
     section.click()
 
     let disappeared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: folder)
@@ -173,6 +187,11 @@ final class InteractionComparison: XCTestCase {
     let searchField = app.textFields.firstMatch
     XCTAssertTrue(searchField.exists)
     searchField.click()
+    if withFooter {
+      let footer = app.buttons.matching(NSPredicate(format: "label IN %@", ["Clear", "Preferences…", "About", "Quit"]))
+      XCTAssertEqual(footer.count, 4, app.debugDescription)
+      XCTAssertFalse(footer.allElementsBoundByIndex.contains(where: \.isSelected), app.debugDescription)
+    }
     let originalCount = setSentinel()
 
     searchField.typeKey(.return, modifierFlags: [])
@@ -187,7 +206,7 @@ final class InteractionComparison: XCTestCase {
     XCTAssertTrue(searchField.exists, "Empty Return with no selection must leave the popup open.")
     attach("folded-empty-return-clipboard", "text=\(String(reflecting: board.string(forType: .string))) "
       + "changeCount=\(originalCount) → \(board.changeCount)")
-    capture("08-folded-with-no-selection", app)
+    capture(withFooter ? "09-folded-with-default-footer" : "08-folded-with-no-selection", app)
 
     assertUnmatchedQueryCanCopy(in: app)
   }
