@@ -1,14 +1,14 @@
-name: Group search and editing QA
+name: Capture the Chinese Maccy popup
 on:
   push:
-    branches: [test/group-search-68]
+    branches: [test/group-screenshots-68]
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    name: Group search and editing on macOS
+    name: Chinese Maccy screenshots on macOS
     runs-on: macos-26-intel
     timeout-minutes: 17
     env:
@@ -16,7 +16,7 @@ jobs:
       PRODUCT_SHA: cfc4a459e58e9366f52987d57dccf368c90b34db
     steps:
       - uses: actions/checkout@v4
-      - name: Verify the product commit with the native fixture
+      - name: Capture the native app with a Chinese fixture
         run: |
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
           git fetch --depth=1 origin "$PRODUCT_SHA"
@@ -27,7 +27,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' \
             -derivedDataPath "$RUNNER_TEMP/group-search-68" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/GroupSearch.xcresult" \
-            -only-testing:MaccyUITests/GroupSearchQA test
+            -only-testing:MaccyUITests/ChineseGroupScreenshots test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -37,6 +37,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-group-search-68
+          name: Maccy-chinese-interaction-68
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error

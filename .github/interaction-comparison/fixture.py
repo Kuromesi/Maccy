@@ -9,6 +9,8 @@ fixture = r"""
     if CommandLine.arguments.contains("interaction-comparison") {
       Task { @MainActor in
         let state = AppState.shared
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        panel.appearance = NSApp.appearance
         Defaults[.ignoreEvents] = true
         Defaults[.pasteByDefault] = false
         Defaults[.pinTo] = .top
@@ -20,24 +22,28 @@ fixture = r"""
         state.preview.slideoutWidth = 260
         try await state.history.load()
 
-        @MainActor func add(_ text: String, pin: String? = nil) throws -> HistoryItemDecorator {
+        @MainActor func add(_ text: String) throws -> HistoryItemDecorator {
           let item = HistoryItem(contents: [
             HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(text.utf8))
           ])
           item.title = text
-          item.pin = pin
           try state.history.insertIntoStorage(item)
           return state.history.add(item)
         }
 
-        let pin = try add("Copper relay", pin: "k")
-        try state.history.rename(pin, to: "Pinned note")
-        let command = try add(String(repeating: "archived command ", count: 15) + "tail meadow summary")
-        try state.history.move(command, toGroupNamed: "Terminal Helpers")
-        try state.history.rename(command, to: "Git report")
+        let reference = try add("https://example.com/handbook")
+        try state.history.move(reference, toGroupNamed: "工作链接")
+        try state.history.rename(reference, to: "团队开发手册")
+        let log = try add("git log --oneline -5")
+        try state.history.move(log, toGroupNamed: "常用命令")
+        try state.history.rename(log, to: "查看最近提交")
+        let status = try add("git status --short")
+        try state.history.move(status, toGroupNamed: "常用命令")
+        try state.history.rename(status, to: "查看工作区状态")
         state.history.expand(nil)
-        _ = try add("Clip for new destination")
-        _ = try add("Clip for existing destination")
+        _ = try add("本周发布清单")
+        _ = try add("待复核的设计稿")
+        _ = try add("明天的会议提纲")
         panel.open(height: 420, at: .center)
       }
     }
@@ -51,7 +57,7 @@ clipboard = Path("Maccy/Clipboard.swift")
 source = clipboard.read_text()
 assert source.count("private let pasteboard = NSPasteboard.general") == 1
 clipboard.write_text(source.replace("private let pasteboard = NSPasteboard.general",
-                                    'private let pasteboard = NSPasteboard(name: .init("org.maccy.GroupSearchQA"))'))
+                                    'private let pasteboard = NSPasteboard(name: .init("org.maccy.ChineseGroupScreenshots"))'))
 
 tests = Path("MaccyUITests/MaccyUITests.swift")
 tests.write_text(Path(__file__).with_name("Comparison.swift").read_text())
