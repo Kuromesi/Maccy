@@ -126,7 +126,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         state.preview.contentWidth = 340
         state.preview.slideoutWidth = 230
         try await state.history.load()
-        func entry(_ value: String) throws -> HistoryItemDecorator {
+        @MainActor func entry(_ value: String) throws -> HistoryItemDecorator {
           let item = HistoryItem()
           item.contents = [HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(value.utf8))]
           item.title = value

@@ -950,7 +950,7 @@ final class FolderPointerPreviewTests: XCTestCase {
     XCTAssertLessThan(pin.frame.midY, folder.frame.midY)
     XCTAssertLessThan(folder.frame.midY, recent.frame.midY)
     XCTAssertFalse(member.exists)
-    func hover(_ row: XCUIElement) {
+    @MainActor func hover(_ row: XCUIElement) {
       row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
       row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
     }
