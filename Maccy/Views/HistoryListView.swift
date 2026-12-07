@@ -65,7 +65,9 @@ struct HistoryListView: View {
     let rows = appState.history.scrollRows
     let historyEmpty = rows.isEmpty
     let hasGroups = !appState.history.isFiltered && !appState.history.groups.isEmpty
-    let firstRecent = appState.history.firstRecentItem
+    let recentIndex = hasGroups ? appState.history.firstRecentItem.flatMap { recent in
+      rows.firstIndex { $0.id == recent.id }
+    } : nil
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
@@ -120,18 +122,23 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: rows) { previous, row, next, index in
-          VStack(alignment: .leading, spacing: 0) {
-            switch row {
-            case .item(let item):
-              if hasGroups && item == firstRecent { sectionLabel("group_recent") }
-              HistoryItemView(item: item, previous: previous?.entry, next: next?.entry, index: index)
-                .padding(.leading, hasGroups && item.item.group != nil ? 18 : 0)
-            case .group(let group, let count):
-              HistoryGroupRow(group: group, count: count)
+        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionFooters) {
+          if let recentIndex, recentIndex > 0 {
+            Section {
+              historyRows(rows, in: 0..<recentIndex, hasGroups: hasGroups)
+            } footer: {
+              VStack(alignment: .leading, spacing: 0) {
+                sectionLabel("group_recent")
+                historyRow(rows, at: recentIndex, hasGroups: hasGroups, compactThumbnail: true)
+              }
+              .background(.regularMaterial, in: .rect(cornerRadius: Popup.cornerRadius))
+              .zIndex(1)
             }
+            historyRows(rows, in: (recentIndex + 1)..<rows.count, hasGroups: hasGroups)
+          } else {
+            if recentIndex == 0 { sectionLabel("group_recent") }
+            historyRows(rows, in: rows.indices, hasGroups: hasGroups)
           }
-          .id(row.id)
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
@@ -142,7 +149,8 @@ struct HistoryListView: View {
           guard !Task.isCancelled else { return }
 
           if let selection = appState.navigator.scrollTarget {
-            proxy.scrollTo(selection)
+            let beforeRecent = rows.prefix(recentIndex ?? 0).contains { $0.id == selection }
+            proxy.scrollTo(selection, anchor: beforeRecent ? .center : nil)
             appState.navigator.scrollTarget = nil
           }
         }
@@ -192,6 +200,35 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+
+  private func historyRows(_ rows: [HistoryRow], in range: Range<Int>, hasGroups: Bool) -> some View {
+    EnumeratedForEach(data: rows[range]) { _, offset in
+      historyRow(rows, at: range.lowerBound + offset, hasGroups: hasGroups)
+    }
+  }
+
+  @ViewBuilder
+  private func historyRow(
+    _ rows: [HistoryRow], at index: Int, hasGroups: Bool, compactThumbnail: Bool = false
+  ) -> some View {
+    let row = rows[index]
+    Group {
+      switch row {
+      case .item(let item):
+        HistoryItemView(
+          item: item,
+          previous: index > 0 ? rows[index - 1].entry : nil,
+          next: index + 1 < rows.count ? rows[index + 1].entry : nil,
+          index: index,
+          compactThumbnail: compactThumbnail
+        )
+        .padding(.leading, hasGroups && item.item.group != nil ? 18 : 0)
+      case .group(let group, let count):
+        HistoryGroupRow(group: group, count: count)
+      }
+    }
+    .id(row.id)
   }
 
   private func sectionLabel(_ title: LocalizedStringKey) -> some View {

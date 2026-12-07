@@ -6,6 +6,7 @@ struct HistoryItemView: View {
   var previous: HistoryItemDecorator?
   var next: HistoryItemDecorator?
   var index: Int
+  var compactThumbnail = false
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -72,18 +73,22 @@ struct HistoryItemView: View {
   }
 
   private var copyButton: some View {
-    ListItemView(
+    let thumbnail = item.thumbnailImage
+    let image = compactThumbnail ? thumbnail.map {
+      $0.resized(to: NSSize(width: $0.size.width, height: Popup.itemHeight))
+    } : thumbnail
+    return ListItemView(
       id: item.id,
       selectionId: item.id,
       appIcon: item.applicationImage,
-      image: item.thumbnailImage,
-      accessoryImage: item.thumbnailImage != nil ? nil : colorSwatchImage,
+      image: image,
+      accessoryImage: image == nil ? colorSwatchImage : nil,
       attributedTitle: item.attributedTitle,
       shortcuts: item.shortcuts,
       isSelected: item.isSelected,
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
-      showTitleWithImage: item.item.alias != nil,
+      showTitleWithImage: compactThumbnail || item.item.alias != nil,
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {

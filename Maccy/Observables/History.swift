@@ -164,9 +164,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func limitHistorySize(to maxSize: Int) {
-    if allUnpinnedItems.count >= maxSize {
-      allUnpinnedItems[maxSize...].forEach(delete)
-    }
+    let recent = allUnpinnedItems.filter { $0.item.group == nil }
+    recent.dropFirst(maxSize).forEach(delete)
   }
 
   @MainActor
@@ -216,9 +215,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
     }
 
-    // Remove exceeding items. Do this after the item is added to avoid removing something
-    // if a duplicate was found as then the size already stayed the same.
-    limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
+    // Reserve a slot only if this copy belongs in the ordinary history.
+    let recentBudget = item.pin == nil && item.group == nil ? Defaults[.size] - 1 : Defaults[.size]
+    limitHistorySize(to: recentBudget)
 
     sessionLog[Clipboard.shared.changeCount] = item
 

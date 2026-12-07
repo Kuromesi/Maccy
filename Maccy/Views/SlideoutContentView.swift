@@ -31,26 +31,36 @@ private struct GroupPreviewView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Label {
-        Text(verbatim: group.name).font(.headline).lineLimit(2)
-      } icon: {
-        Image(systemName: "folder").foregroundStyle(.secondary)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "folder")
+              .foregroundStyle(.secondary)
+              .accessibilityHidden(true)
+            Text(verbatim: group.name)
+              .font(.headline)
+              .fixedSize(horizontal: false, vertical: true)
+              .accessibilityIdentifier("group-preview-name")
+          }
+
+          if summary.lastCopiedAt != nil {
+            if summary.textCount > 0 { count("group_type_text", summary.textCount) }
+            if summary.imageCount > 0 { count("group_type_image", summary.imageCount) }
+            if summary.fileCount > 0 { count("group_type_file", summary.fileCount) }
+          } else {
+            Text("group_empty_hint").foregroundStyle(.secondary)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
       }
-      .accessibilityIdentifier("group-preview-name")
+      .id(group.rowID)
 
       if let lastCopiedAt = summary.lastCopiedAt {
-        if summary.textCount > 0 { count("group_type_text", summary.textCount) }
-        if summary.imageCount > 0 { count("group_type_image", summary.imageCount) }
-        if summary.fileCount > 0 { count("group_type_file", summary.fileCount) }
-        Spacer(minLength: 0)
         Divider()
         Text("group_last_copy")
           .font(.caption).foregroundStyle(.secondary)
         Text(lastCopiedAt.formatted(date: .abbreviated, time: .shortened))
           .font(.caption)
-      } else {
-        Text("group_empty_hint").foregroundStyle(.secondary)
-        Spacer(minLength: 0)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

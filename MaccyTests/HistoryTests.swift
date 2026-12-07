@@ -109,6 +109,36 @@ extension SharedStateTests {
       #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
     }
 
+    @Test("History limit preserves grouped items across copies and reloads")
+    func historyLimitKeepsGroupedItems() async throws {
+      Defaults[.size] = 3
+      let command = history.add(historyItem("git status"))
+      try history.move(command, toGroupNamed: "Kept commands")
+      try history.rename(command, to: "Working tree")
+      let log = history.add(historyItem("tail app.log"))
+      try history.move(log, toGroupNamed: "Kept commands")
+
+      for index in 1...6 {
+        history.add(historyItem("Recent \(index)"))
+      }
+      let beforeCopy = history.unpinnedItems.filter { $0.item.group == nil }
+      #expect(beforeCopy.map(\.title) == ["Recent 6", "Recent 5", "Recent 4"])
+      #expect(history.unpinnedItems.contains(log))
+
+      let copiedAgain = history.add(historyItem("git status"))
+      #expect(copiedAgain.item.group?.name == "Kept commands")
+      #expect(copiedAgain.title == "Working tree")
+      #expect(copiedAgain.item.numberOfCopies == 2)
+      #expect(history.unpinnedItems.filter { $0.item.group == nil } == beforeCopy)
+
+      Defaults[.size] = 1
+      try await history.load()
+      #expect(history.unpinnedItems.filter { $0.item.group == nil }.map(\.title) == ["Recent 6"])
+      let saved = history.unpinnedItems.filter { $0.item.group?.name == "Kept commands" }
+      #expect(Set(saved.map(\.title)) == ["Working tree", "tail app.log"])
+      try assertStorageCounts(items: 3, contents: 3)
+    }
+
     @Test("Adding persisted duplicate")
     func addingPersistedDuplicate() throws {
       let first = historyItem("foo")
