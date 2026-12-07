@@ -160,45 +160,37 @@ class SlideoutController {
       }
     }
 
+    guard let window = nswindow else { return }
     cancelAutoOpen()
-    withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
-      if let window = nswindow {
-        togglePreviewStateWithAnimation(windowFrame: window.frame)
-        var newSize = window.frame.size
-        newSize.width = contentWidth
-        newSize = computeSizeWithPreview(newSize, state: self.state)
-        if state.isOpen {
-          placement = computePlacement(window: window, for: newSize)
-        }
+    togglePreviewStateWithAnimation(windowFrame: window.frame)
+    var newSize = window.frame.size
+    newSize.width = contentWidth
+    newSize = computeSizeWithPreview(newSize, state: state)
+    if state.isOpen {
+      placement = computePlacement(window: window, for: newSize)
+    }
 
-        let expectedAnimationState = state
-        NSAnimationContext.runAnimationGroup { (context) in
-          var newOrigin = windowAnimationOrigin ?? window.frame.origin
-          newOrigin.y += (window.frame.height - newSize.height)
-
-          if placement == .left {
-            if windowAnimationOriginBaseState == .closed && state.isOpen {
-              newOrigin.x -= slideoutWidth
-            } else if windowAnimationOriginBaseState == .open
-              && !state.isOpen {
-              newOrigin.x += slideoutWidth
-            }
-            // Otherwise the base is the desired position
-          }
-          context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-          context.completionHandler = {
-            if self.state == expectedAnimationState {
-              self.state = expectedAnimationState.animationDone()
-            }
-          }
-          context.duration = Self.animationDuration
-          window.animator().setFrame(
-            NSRect(origin: newOrigin, size: newSize),
-            display: true
-          )
-        }
+    var newOrigin = windowAnimationOrigin ?? window.frame.origin
+    newOrigin.y = window.frame.maxY - newSize.height
+    if placement == .left {
+      if windowAnimationOriginBaseState == .closed && state.isOpen {
+        newOrigin.x -= slideoutWidth
+      } else if windowAnimationOriginBaseState == .open && !state.isOpen {
+        newOrigin.x += slideoutWidth
       }
-    } completion: {
+    }
+
+    let expectedState = state
+    NSAnimationContext.runAnimationGroup { context in
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      context.duration = Self.animationDuration
+      window.animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
+    } completionHandler: {
+      guard self.state == expectedState else { return }
+      self.state = expectedState.animationDone()
+      // A folder can change height while the preview is sliding. Apply the latest measurement now.
+      let appState = AppState.shared
+      appState.appDelegate?.panel.verticallyResize(to: appState.popup.preferredHeight(for: appState.popup.height))
     }
   }
 

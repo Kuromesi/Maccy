@@ -52,7 +52,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
     standardWindowButton(.miniaturizeButton)?.isHidden = true
     standardWindowButton(.zoomButton)?.isHidden = true
 
-    contentView = NSHostingView(
+    let hostingView = NSHostingView(
       rootView: FloatingPanelRootView(
         content: view(),
         onWindowDragEnded: { [weak self] in
@@ -60,6 +60,10 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
         }
       )
     )
+    // The panel owns its frame, including the extra width for the preview.
+    // Content-derived window constraints would resize it again during layout.
+    hostingView.sizingOptions = []
+    contentView = hostingView
     applyRoundedCorners()
   }
 
@@ -85,9 +89,8 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
     let size = Defaults[.windowSize]
     let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
-    let finalWidth = min(frame.width, size.width)
     let finalHeight = max(min(height, size.height), miniumHeight)
-    setContentSize(NSSize(width: finalWidth, height: finalHeight))
+    setContentSize(NSSize(width: size.width, height: finalHeight))
     setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
     orderFrontRegardless()
     makeKey()
@@ -101,15 +104,11 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   }
 
   func verticallyResize(to newHeight: CGFloat) {
-    var newSize = frame.size
-    newSize.height = newHeight
-    var newOrigin = frame.origin
-    newOrigin.y += (frame.height - newSize.height)
-
-    NSAnimationContext.runAnimationGroup { (context) in
-      context.duration = 0.2
-      animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
-    }
+    guard isPresented, !inLiveResize, !AppState.shared.preview.state.isAnimating, newHeight != frame.height else { return }
+    var target = frame
+    target.origin.y = frame.maxY - newHeight
+    target.size.height = newHeight
+    setFrame(target, display: true)
   }
 
   func determinePreviewPlacement() {
@@ -164,13 +163,6 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
     }
     finalFrameSize.width = max(finalFrameSize.width, minContent + minPreview)
 
-    if !AppState.shared.preview.state.isAnimating {
-      var size = frame.size
-      // Only store the size of the window without the preview
-      size.width = AppState.shared.preview.contentWidth
-      saveWindowFrame(frame: NSRect(origin: frame.origin, size: size))
-    }
-
     let minimumHeight = AppState.shared.popup.minimumHeight
     finalFrameSize.height = max(finalFrameSize.height, minimumHeight)
 
@@ -192,6 +184,9 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   func windowDidEndLiveResize(_ notification: Notification) {
     AppState.shared.preview.startAutoOpen()
     AppState.shared.preview.endResize()
+    var saved = frame
+    saved.size.width = AppState.shared.preview.contentWidth
+    saveWindowFrame(frame: saved)
   }
 
   func windowDidBecomeKey(_ notification: Notification) {
