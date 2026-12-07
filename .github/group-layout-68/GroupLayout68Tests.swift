@@ -94,6 +94,9 @@ final class GroupLayout68Tests: XCTestCase {
     let after = member.frame
     XCTAssertEqual(before.minX, after.minX, accuracy: 1, "Selection must keep the text's column")
     XCTAssertEqual(before.maxX, after.maxX, accuracy: 1, "Showing the pencil must keep the row's right edge")
+    XCTAssertGreaterThan(
+      rename.frame.midX, after.maxX - after.width / 4, "The pencil belongs near the trailing shortcut column"
+    )
     XCTAssertLessThan(rename.frame.midX, after.maxX - 10, "The pencil belongs inside the row, before its shortcut")
     print("QA68 member frame unselected=\(before) selected=\(after) pencil=\(rename.frame)")
 
