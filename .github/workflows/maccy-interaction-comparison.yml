@@ -1,7 +1,7 @@
-name: Compare Maccy interaction with 2.8.0
+name: Compare clipboard behavior with Maccy 2.8.0
 on:
   push:
-    branches: [test/maccy-interaction-comparison]
+    branches: [test/group-clipboard-68]
 
 permissions:
   contents: read
@@ -22,15 +22,18 @@ jobs:
       - name: Open the same fixture on the selected version
         env:
           VARIANT: ${{ matrix.variant }}
+          PERSONAL_REVISION: cfc4a459e58e9366f52987d57dccf368c90b34db
         run: |
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
           if [ "$VARIANT" = upstream ]; then
+            expected_revision=7c1644bfbed1dd0d703ecdbaf4a1b9a3a1d0b295
             git fetch --depth=1 origin tag 2.8.0
           else
-            git fetch --depth=1 origin personal/groups
+            expected_revision="$PERSONAL_REVISION"
+            git fetch --depth=1 origin "$expected_revision"
           fi
           git switch --detach FETCH_HEAD
-          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$expected_revision"
           python3 "$RUNNER_TEMP/fixture/fixture.py" "$VARIANT"
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' \
             -derivedDataPath "$RUNNER_TEMP/comparison" -onlyUsePackageVersionsFromResolvedFile \
@@ -45,6 +48,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-style-${{ matrix.variant }}
+          name: Maccy-clipboard-qa68-${{ matrix.variant }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

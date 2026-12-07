@@ -6,7 +6,8 @@ final class InteractionComparison: XCTestCase {
   private let latest = "Latest recent example"
   private let second = "Second recent example"
   private let rawCommand = "git status --short"
-  private let board = NSPasteboard(name: .init("org.maccy.InteractionComparison"))
+  private let board = NSPasteboard(name: .init("org.maccy.GroupClipboardQA68"))
+  private let usesFolders = /* personal fixture */ false
 
   func testRecentSelectionAndCopy() {
     continueAfterFailure = false
@@ -16,6 +17,10 @@ final class InteractionComparison: XCTestCase {
     XCTAssertLessThan(item("Pinned example", in: app).frame.minY, firstRow.frame.minY)
     capture("01-open", app)
 
+    app.typeKey(.downArrow, modifierFlags: [])
+    XCTAssertTrue(app.staticTexts[second].waitForExistence(timeout: 5), app.debugDescription)
+    app.typeKey(.upArrow, modifierFlags: [])
+    XCTAssertTrue(app.staticTexts[latest].waitForExistence(timeout: 5), app.debugDescription)
     app.typeKey(.downArrow, modifierFlags: [])
     XCTAssertTrue(app.staticTexts[second].waitForExistence(timeout: 5), app.debugDescription)
     app.typeKey(.return, modifierFlags: [])
@@ -31,14 +36,22 @@ final class InteractionComparison: XCTestCase {
     app.terminate()
   }
 
+  func testNoMatchSearchKeepsCopyingTheTypedText() {
+    continueAfterFailure = false
+    let app = launch()
+    defer { app.terminate() }
+    XCTAssertTrue(item(latest, in: app).waitForExistence(timeout: 8), app.debugDescription)
+    assertUnmatchedQueryCanCopy(in: app)
+  }
+
   func testPreviewAndAlias() {
     continueAfterFailure = false
     let app = launch()
     XCTAssertTrue(app.staticTexts[latest].waitForExistence(timeout: 8))
     let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
-    let usesFolders = folder.exists
     let command = item(rawCommand, in: app)
     if usesFolders {
+      XCTAssertTrue(folder.waitForExistence(timeout: 5), app.debugDescription)
       hover(folder)
       let preview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
       XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
@@ -81,14 +94,126 @@ final class InteractionComparison: XCTestCase {
     capture("05-renamed-preview", app)
     renamed.click()
     assertCopied(rawCommand)
+    let destination = NSTextView(frame: .init(x: 0, y: 0, width: 200, height: 40))
+    XCTAssertTrue(destination.readSelection(from: board, type: .string))
+    XCTAssertEqual(destination.string, rawCommand, "AppKit must paste the original value from the named board.")
     app.terminate()
   }
 
-  private func launch() -> XCUIApplication {
+  func testCopyExtractedTextUsesOCRBeforeAndAfterImageRename() {
+    continueAfterFailure = false
+    let app = launch("ocr-fixture")
+    defer { app.terminate() }
+
+    if usesFolders {
+      let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+      XCTAssertTrue(folder.waitForExistence(timeout: 8), app.debugDescription)
+      app.typeKey(.rightArrow, modifierFlags: [])
+      waitForRows(2, in: app)
+      app.typeKey(.downArrow, modifierFlags: [])
+    }
+
+    let copyOCR = app.buttons["Copy extracted text."]
+    XCTAssertTrue(copyOCR.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertTrue(copyOCR.isEnabled)
+    _ = setSentinel()
+    copyOCR.click()
+    assertCopied("Invoice 42")
+    if usesFolders {
+      renameSelectedImage(to: "Receipt alias", in: app)
+      XCTAssertTrue(copyOCR.isEnabled, app.debugDescription)
+      _ = setSentinel()
+      copyOCR.click()
+      assertCopied("Invoice 42")
+    }
+    capture("06-ocr-copy-enabled", app)
+
+    app.typeKey(.downArrow, modifierFlags: [])
+    let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: copyOCR)
+    XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed, app.debugDescription)
+    XCTAssertTrue(copyOCR.exists)
+    if usesFolders {
+      renameSelectedImage(to: "Blue image alias", in: app)
+      XCTAssertTrue(copyOCR.exists)
+      XCTAssertFalse(copyOCR.isEnabled, "Adding a title must not create OCR text.")
+    }
+    capture("07-ocr-copy-disabled", app)
+  }
+
+  func testFoldedOnlyGroupsKeepClipboardOnEmptyReturn() throws {
+    try XCTSkipUnless(usesFolders, "Only the personal edition has a collapsible group section.")
+    continueAfterFailure = false
+    let app = launch("group-only-fixture")
+    defer { app.terminate() }
+    let section = app.buttons["history-group-section"]
+    let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+    XCTAssertTrue(section.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertTrue(folder.exists)
+    section.click()
+
+    let disappeared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: folder)
+    XCTAssertEqual(XCTWaiter.wait(for: [disappeared], timeout: 5), .completed)
+    waitForRows(0, in: app)
+    let searchField = app.textFields.firstMatch
+    XCTAssertTrue(searchField.exists)
+    searchField.click()
+    let originalCount = setSentinel()
+
+    searchField.typeKey(.return, modifierFlags: [])
+    let overwritten = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in self.board.changeCount != originalCount },
+      object: nil
+    )
+    overwritten.isInverted = true
+    XCTAssertEqual(XCTWaiter.wait(for: [overwritten], timeout: 0.4), .completed)
+    XCTAssertEqual(board.changeCount, originalCount)
+    XCTAssertEqual(board.string(forType: .string), "Clipboard sentinel")
+    capture("08-folded-with-no-selection", app)
+
+    assertUnmatchedQueryCanCopy(in: app)
+  }
+
+  private func launch(_ fixture: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["enable-testing", "interaction-comparison"]
+    app.launchArguments = ["enable-testing", "group-clipboard-qa", "-AppleLanguages", "(en)"]
+    if let fixture {
+      app.launchArguments.append(fixture)
+    }
     app.launch()
     return app
+  }
+
+  private func renameSelectedImage(to name: String, in app: XCUIApplication) {
+    let rename = app.buttons["history-item-rename"]
+    XCTAssertTrue(rename.waitForExistence(timeout: 5), app.debugDescription)
+    rename.click()
+    let title = app.textFields["history-item-title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5))
+    app.typeKey("a", modifierFlags: [.command])
+    app.typeText(name)
+    app.typeKey(.return, modifierFlags: [])
+    XCTAssertTrue(item(name, in: app).waitForExistence(timeout: 5), app.debugDescription)
+  }
+
+  private func waitForRows(_ count: Int, in app: XCUIApplication) {
+    let rows = app.buttons.matching(identifier: "copy-history-item")
+    let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: rows)
+    XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 5), .completed, app.debugDescription)
+  }
+
+  private func assertUnmatchedQueryCanCopy(in app: XCUIApplication) {
+    let query = "Query with no matching clip"
+    search(query, in: app)
+    waitForRows(0, in: app)
+    _ = setSentinel()
+    app.typeKey(.return, modifierFlags: [])
+    assertCopied(query)
+  }
+
+  private func setSentinel() -> Int {
+    board.clearContents()
+    XCTAssertTrue(board.setString("Clipboard sentinel", forType: .string))
+    return board.changeCount
   }
 
   private func item(_ title: String, in app: XCUIApplication) -> XCUIElement {
