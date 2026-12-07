@@ -100,7 +100,6 @@ struct HistoryListView: View {
             Image(systemName: appState.history.groupSectionCollapsed ? "chevron.right" : "chevron.down")
               .font(.caption2)
             Text("group_section")
-            Text(appState.history.groups.count.formatted()).monospacedDigit()
           }
           .font(.caption.weight(.medium))
           .foregroundStyle(.secondary)
@@ -128,7 +127,7 @@ struct HistoryListView: View {
               historyRows(rows, in: 0..<recentIndex, hasGroups: hasGroups)
             } footer: {
               VStack(alignment: .leading, spacing: 0) {
-                sectionLabel("group_recent")
+                separator()
                 historyRow(rows, at: recentIndex, hasGroups: hasGroups, compactThumbnail: true)
               }
               .background(.regularMaterial, in: .rect(cornerRadius: Popup.cornerRadius))
@@ -136,7 +135,6 @@ struct HistoryListView: View {
             }
             historyRows(rows, in: (recentIndex + 1)..<rows.count, hasGroups: hasGroups)
           } else {
-            if recentIndex == 0 { sectionLabel("group_recent") }
             historyRows(rows, in: rows.indices, hasGroups: hasGroups)
           }
         }
@@ -229,13 +227,5 @@ struct HistoryListView: View {
       }
     }
     .id(row.id)
-  }
-
-  private func sectionLabel(_ title: LocalizedStringKey) -> some View {
-    Text(title)
-      .font(.caption.weight(.medium))
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 10)
-      .padding(.vertical, 3)
   }
 }

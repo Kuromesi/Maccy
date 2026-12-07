@@ -139,6 +139,40 @@ extension SharedStateTests {
       try assertStorageCounts(items: 3, contents: 3)
     }
 
+    @Test("Popup hotkey cycles past folder headings and clip selection exits a folder")
+    func folderNavigationPreservesCopyActions() throws {
+      let showFooter = Defaults[.showFooter]
+      Defaults[.showFooter] = false
+      defer {
+        Defaults[.showFooter] = showFooter
+        history.expand(nil)
+      }
+      let saved = history.add(historyItem("Saved command"))
+      try history.move(saved, toGroupNamed: "Shortcut commands")
+      let recent = history.add(historyItem("Latest copy"))
+      let folder = try #require(saved.item.group)
+      history.expand(nil)
+
+      let navigator = AppState.shared.navigator
+      navigator.selectInitialRow()
+      navigator.highlightNext(allowCycle: true)
+      #expect(navigator.leadHistoryItem == recent)
+      navigator.highlightPrevious()
+      #expect(navigator.selectedGroup == folder)
+      navigator.highlightNext(allowCycle: true)
+      #expect(navigator.leadHistoryItem == recent)
+      #expect(navigator.selectedGroup == nil)
+
+      navigator.addToSelection(item: recent)
+      #expect(navigator.isManualMultiSelect)
+      navigator.selectGroup(folder)
+      #expect(!navigator.isManualMultiSelect)
+      history.expand(folder)
+      navigator.addToSelection(item: saved)
+      #expect(navigator.leadHistoryItem == saved)
+      #expect(navigator.selectedGroup == nil)
+    }
+
     @Test("Adding persisted duplicate")
     func addingPersistedDuplicate() throws {
       let first = historyItem("foo")

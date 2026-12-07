@@ -179,9 +179,13 @@ class Popup {
   private func handleFlagsChanged(_ event: NSEvent) -> NSEvent? {
     // If we are in cycle mode, releasing modifiers triggers a selection
     if state == .cycle && allModifiersReleased(event) {
+      state = .toggle
       let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
       DispatchQueue.main.async {
-        AppState.shared.select(flags: modifierFlags)
+        let appState = AppState.shared
+        if appState.navigator.selectedGroup == nil {
+          appState.select(flags: modifierFlags)
+        }
       }
       return nil
     }

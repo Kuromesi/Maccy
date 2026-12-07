@@ -133,6 +133,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     }
 
     withTransaction(Transaction()) {
+      selectedGroup = nil
       selection = newSelectionState
       leadHistoryItem = newLeadItem
       scrollTarget = leadSelection
@@ -205,6 +206,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   func selectGroup(_ group: HistoryGroup) {
     hoverSelectionWhileKeyboardNavigating = nil
     guard selectedGroup != group else { return }
+    isManualMultiSelect = false
     selectWithoutScrolling()
     selectedGroup = group
     announceForAccessibility { group.name }
@@ -297,19 +299,25 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   func highlightNext(allowCycle: Bool = false) {
     guard let lead = leadSelection else { return }
 
-    if leadSelection == history.pasteStack?.id {
-      highlightFirst()
+    let visibleRows = history.navigationRows
+    let rows = allowCycle ? visibleRows.filter { $0.entry != nil } : visibleRows
+    if allowCycle && selectedGroup != nil {
+      if let first = rows.first { selectRowFromKeyboard(first) }
       return
     }
 
-    let rows = history.navigationRows
+    if leadSelection == history.pasteStack?.id {
+      selectRowFromKeyboard(rows.first)
+      return
+    }
+
     if let index = rows.firstIndex(where: { $0.id == lead }) {
       if index + 1 < rows.count {
         selectRowFromKeyboard(rows[index + 1])
       } else if let nextItem = footer.firstVisibleItem {
         selectFromKeyboardNavigation(footerItem: nextItem)
       } else if allowCycle {
-        highlightFirst()
+        selectRowFromKeyboard(rows.first)
       }
     } else if let footerItem = footer.firstVisibleItem(where: { $0.id == lead }) {
       if let nextItem = footer.visibleItem(after: footerItem) {
@@ -318,7 +326,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
         selectFromKeyboardNavigation(footerItem: nextItem)
       } else if allowCycle {
         // End of footer; cycle to the beginning
-        highlightFirst()
+        selectRowFromKeyboard(rows.first)
       }
     }
   }
