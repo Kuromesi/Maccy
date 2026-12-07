@@ -19,6 +19,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   var title: String = ""
   var attributedTitle: AttributedString?
+  private(set) var searchContext: (text: AttributedString, isGroup: Bool)?
 
   var isVisible: Bool = true
   var selectionIndex: Int = -1
@@ -60,6 +61,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   // 10k characters seems to be more than enough on large displays
   var text: String { previewText.string.shortened(to: 10_000) }
+  var searchableContent: String { item.hasImageRepresentation ? item.title : text }
 
   var isPinned: Bool { item.pin != nil }
   var isUnpinned: Bool { item.pin == nil }
@@ -94,6 +96,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       )
     } else {
       parts.append(title)
+    }
+    if let searchContext {
+      let snippet = String(searchContext.text.characters)
+      parts.append(searchContext.isGroup ? String(localized: "group_section") + " " + snippet : snippet)
     }
     if let application = application {
       parts.append(application)
@@ -199,31 +205,55 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     generateThumbnailImage()
   }
 
-  func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
-    guard !query.isEmpty, !title.isEmpty else {
-      attributedTitle = nil
-      return
+  func highlight(_ query: String, _ ranges: [Range<String.Index>], in field: Search.MatchField = .title) {
+    searchContext = nil
+    attributedTitle = nil
+    guard !query.isEmpty else { return }
+    if field == .title {
+      attributedTitle = highlighted(title.prefix(500), ranges: ranges)
+    } else if let match = ranges.first {
+      let isGroup = field == .group
+      let source: String
+      if isGroup {
+        guard let group = item.group else { return }
+        source = group.name
+      } else {
+        source = searchableContent
+      }
+      let before = source.index(match.lowerBound, offsetBy: -8, limitedBy: source.startIndex) ?? source.startIndex
+      let start = source[before..<match.lowerBound].lastIndex(where: \.isNewline).map { source.index(after: $0) } ?? before
+      let end = source.index(match.lowerBound, offsetBy: 80, limitedBy: source.endIndex) ?? source.endIndex
+      var snippet = highlighted(source[start..<end], ranges: ranges)
+      if start > source.startIndex { snippet = AttributedString("…") + snippet }
+      if end < source.endIndex { snippet += AttributedString("…") }
+      searchContext = (snippet, isGroup)
     }
+  }
 
-    var attributedString = AttributedString(title.shortened(to: 500))
+  private func highlighted(_ source: Substring, ranges: [Range<String.Index>]) -> AttributedString {
+    var attributedString = AttributedString(source)
     for range in ranges {
-      if let lowerBound = AttributedString.Index(range.lowerBound, within: attributedString),
-         let upperBound = AttributedString.Index(range.upperBound, within: attributedString) {
-        switch Defaults[.highlightMatch] {
-        case .bold:
-          attributedString[lowerBound..<upperBound].font = .bold(.body)()
-        case .italic:
-          attributedString[lowerBound..<upperBound].font = .italic(.body)()
-        case .underline:
-          attributedString[lowerBound..<upperBound].underlineStyle = .single
-        default:
-          attributedString[lowerBound..<upperBound].backgroundColor = .findHighlightColor
-          attributedString[lowerBound..<upperBound].foregroundColor = .black
-        }
+      let clipped = range.clamped(to: source.startIndex..<source.endIndex)
+      guard !clipped.isEmpty else { continue }
+      let offset = source.distance(from: source.startIndex, to: clipped.lowerBound)
+      let count = source.distance(from: clipped.lowerBound, to: clipped.upperBound)
+      let characters = attributedString.characters
+      let lowerBound = characters.index(characters.startIndex, offsetBy: offset)
+      let upperBound = characters.index(lowerBound, offsetBy: count)
+      switch Defaults[.highlightMatch] {
+      case .bold:
+        attributedString[lowerBound..<upperBound].font = .bold(.body)()
+      case .italic:
+        attributedString[lowerBound..<upperBound].font = .italic(.body)()
+      case .underline:
+        attributedString[lowerBound..<upperBound].underlineStyle = .single
+      default:
+        attributedString[lowerBound..<upperBound].backgroundColor = .findHighlightColor
+        attributedString[lowerBound..<upperBound].foregroundColor = .black
       }
     }
 
-    attributedTitle = attributedString
+    return attributedString
   }
 
   private func synchronizeItemPin() {

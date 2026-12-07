@@ -10,8 +10,9 @@ struct HistoryListView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   @Default(.pinTo) private var pinTo
-  @Default(.previewDelay) private var previewDelay
+  @Default(.windowSize) private var windowSize
   @Default(.showFooter) private var showFooter
+  @State private var recentFooterHeight: CGFloat = 0
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.visiblePins
@@ -124,13 +125,16 @@ struct HistoryListView: View {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionFooters) {
           if let recentIndex, recentIndex > 0 {
             Section {
-              historyRows(rows, in: 0..<recentIndex, hasGroups: hasGroups)
+              historyRows(rows, in: 0..<recentIndex, hasGroups: hasGroups, footerHeight: recentFooterHeight)
             } footer: {
+              // Leave room for one folder, the divider and the thumbnail's native vertical insets.
+              let available = windowSize.height - appState.popup.fixedHeight - scrollTopPadding - scrollBottomPadding
+                - Popup.itemHeight - 2 * Popup.verticalSeparatorPadding - 1 - 2 * Popup.verticalPadding
               VStack(alignment: .leading, spacing: 0) {
                 separator()
-                historyRow(rows, at: recentIndex, hasGroups: hasGroups, compactThumbnail: true)
+                historyRow(rows, at: recentIndex, hasGroups: hasGroups, maximumThumbnailHeight: max(Popup.itemHeight, available))
               }
-              .background(.regularMaterial, in: .rect(cornerRadius: Popup.cornerRadius))
+              .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { recentFooterHeight = $0 }
               .zIndex(1)
             }
             historyRows(rows, in: (recentIndex + 1)..<rows.count, hasGroups: hasGroups)
@@ -200,15 +204,28 @@ struct HistoryListView: View {
     .readHeight(appState, into: \.popup.extraBottomHeight)
   }
 
-  private func historyRows(_ rows: [HistoryRow], in range: Range<Int>, hasGroups: Bool) -> some View {
+  private func historyRows(
+    _ rows: [HistoryRow], in range: Range<Int>, hasGroups: Bool, footerHeight: CGFloat? = nil
+  ) -> some View {
     EnumeratedForEach(data: rows[range]) { _, offset in
-      historyRow(rows, at: range.lowerBound + offset, hasGroups: hasGroups)
+      let row = historyRow(rows, at: range.lowerBound + offset, hasGroups: hasGroups)
+      if let footerHeight {
+        // Mask only the pixels that would scroll behind the pinned recent item; keep the window's glass visible.
+        row.mask {
+          GeometryReader { geometry in
+            let bottom = (geometry.bounds(of: .scrollView)?.maxY ?? .infinity) - footerHeight
+            Rectangle().frame(height: max(0, min(geometry.size.height, bottom)))
+          }
+        }
+      } else {
+        row
+      }
     }
   }
 
   @ViewBuilder
   private func historyRow(
-    _ rows: [HistoryRow], at index: Int, hasGroups: Bool, compactThumbnail: Bool = false
+    _ rows: [HistoryRow], at index: Int, hasGroups: Bool, maximumThumbnailHeight: CGFloat? = nil
   ) -> some View {
     let row = rows[index]
     Group {
@@ -219,7 +236,7 @@ struct HistoryListView: View {
           previous: index > 0 ? rows[index - 1].entry : nil,
           next: index + 1 < rows.count ? rows[index + 1].entry : nil,
           index: index,
-          compactThumbnail: compactThumbnail
+          maximumThumbnailHeight: maximumThumbnailHeight
         )
         .padding(.leading, hasGroups && item.item.group != nil ? 18 : 0)
       case .group(let group, let count):

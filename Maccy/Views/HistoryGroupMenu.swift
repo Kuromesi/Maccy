@@ -17,6 +17,7 @@ struct HistoryGroupRow: View {
       HStack(spacing: 6) {
         Image(systemName: expanded ? "chevron.down" : "chevron.right")
           .font(.caption2.weight(.semibold)).frame(width: 10)
+          .opacity(count == 0 ? 0 : 1)
         Image(systemName: expanded ? "folder.fill" : "folder")
         Text(verbatim: group.name).lineLimit(1)
         Spacer()
@@ -31,7 +32,7 @@ struct HistoryGroupRow: View {
     .background(selected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
                 in: .rect(cornerRadius: Popup.cornerRadius))
     .accessibilityLabel(Text(verbatim: group.name))
-    .accessibilityValue(expanded ? Text("group_expanded") : Text("group_collapsed"))
+    .accessibilityValue(count == 0 ? Text("group_empty") : (expanded ? Text("group_expanded") : Text("group_collapsed")))
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("history-group-row")
     .disabled(appState.editingText)
@@ -42,7 +43,7 @@ struct HistoryGroupRow: View {
             !appState.navigator.isMultiSelectInProgress else { return }
       appState.navigator.isKeyboardNavigating = false
       if appState.navigator.selectedGroup != group { appState.navigator.selectGroup(group) }
-      hoverPending = appState.history.expandedGroup != group
+      hoverPending = count > 0 && appState.history.expandedGroup != group
     }
     .onHover { if !$0 { hoverPending = false } }
     .onChange(of: appState.navigator.isKeyboardNavigating) {
@@ -51,8 +52,9 @@ struct HistoryGroupRow: View {
     .task(id: hoverPending) {
       guard hoverPending else { return }
       try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled, !appState.editingText, appState.navigator.selectedGroup == group,
-            NSApp.currentEvent?.type != .scrollWheel else { return }
+      guard !Task.isCancelled, !appState.editingText, appState.navigator.selectedGroup == group else { return }
+      hoverPending = false
+      guard NSApp.currentEvent?.type != .scrollWheel else { return }
       appState.history.expand(group)
     }
   }
@@ -103,6 +105,8 @@ struct NewHistoryGroupView: View {
   private var groupName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
+    let existingGroup = appState.history.groups.contains { $0.name == groupName }
+    let actionTitle: LocalizedStringKey = existingGroup ? "group_move_existing" : "group_create_and_move"
     VStack(alignment: .leading, spacing: 12) {
       Text("group_new_title").font(.headline)
       TextField("group_name", text: $name)
@@ -112,7 +116,7 @@ struct NewHistoryGroupView: View {
         Spacer()
         Button("clear_alert_cancel", role: .cancel) { dismiss() }
           .keyboardShortcut(.cancelAction)
-        Button("group_create_and_move") {
+        Button(actionTitle) {
           do {
             try appState.history.move(item, toGroupNamed: groupName)
             dismiss()

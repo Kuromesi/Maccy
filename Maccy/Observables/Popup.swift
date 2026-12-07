@@ -44,9 +44,11 @@ class Popup {
   var extraBottomHeight: CGFloat = 0
   var footerHeight: CGFloat = 0
 
+  var fixedHeight: CGFloat { headerHeight + extraTopHeight + extraBottomHeight + footerHeight }
+
   var minimumHeight: CGFloat {
     // Reserve space for 3 items
-    return suitableHeight(for: 3 * Popup.itemHeight)
+    return fixedHeight + 3 * Popup.itemHeight
   }
 
   private var eventsMonitor: Any?
@@ -109,12 +111,8 @@ class Popup {
     return height
   }
 
-  private func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
-    return historyListHeight + headerHeight + extraTopHeight + extraBottomHeight + footerHeight
-  }
-
   func resize(height: CGFloat) {
-    self.height = suitableHeight(for: height)
+    self.height = fixedHeight + height
     AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
     needsResize = false
   }

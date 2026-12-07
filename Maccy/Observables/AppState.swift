@@ -77,7 +77,7 @@ class AppState: Sendable {
       } else {
         item.action()
       }
-    } else {
+    } else if !history.searchQuery.isEmpty {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
     }

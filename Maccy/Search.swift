@@ -25,10 +25,13 @@ class Search {
     }
   }
 
+  enum MatchField { case title, content, group }
+
   struct SearchResult: Equatable {
     var score: Double?
     var object: Searchable
     var ranges: [Range<String.Index>] = []
+    var field: MatchField = .title
   }
 
   typealias Searchable = HistoryItemDecorator
@@ -103,13 +106,12 @@ class Search {
 
   private func match(_ item: Searchable, using find: (String) -> SearchResult?) -> SearchResult? {
     if let result = find(item.title) { return result }
-    // Only offsets in the displayed title can safely be highlighted.
-    if item.item.alias != nil || item.item.group != nil, var result = find(item.text) {
-      result.ranges = []
+    if item.item.alias != nil || item.item.group != nil, var result = find(item.searchableContent) {
+      result.field = .content
       return result
     }
     if let group = item.item.group, var result = find(group.name) {
-      result.ranges = []
+      result.field = .group
       return result
     }
     return nil

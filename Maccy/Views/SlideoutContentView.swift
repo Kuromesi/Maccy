@@ -6,6 +6,7 @@ struct SlideoutContentView: View {
   var body: some View {
     VStack {
       ToolbarView()
+        .disabled(appState.renamingItem != nil)
 
       if let group = appState.navigator.selectedGroup {
         GroupPreviewView(group: group, summary: HistoryGroupSummary(group: group, items: appState.history.items))

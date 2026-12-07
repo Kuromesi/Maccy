@@ -94,6 +94,14 @@ extension SharedStateTests {
         try await history.load()
         #expect(history.scrollRows.compactMap(\.entry).map(\.title) == ["Working tree"])
         #expect(!history.scrollRows.contains { $0.entry == nil })
+        let match = try #require(history.scrollRows.first?.entry)
+        if query == "Working tree" {
+          #expect(match.searchContext == nil)
+        } else {
+          let context = try #require(match.searchContext)
+          #expect(String(context.text.characters) == query)
+          #expect(context.isGroup == (query == "Commands"))
+        }
       }
       let restored = try #require(history.unpinnedItems.first)
       #expect(restored.item.alias == "Working tree")

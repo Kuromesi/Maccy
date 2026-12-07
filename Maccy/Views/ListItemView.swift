@@ -41,6 +41,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var help: LocalizedStringKey?
   var selectionAppearance: SelectionAppearance = .none
   var showTitleWithImage = false
+  var reservesRenameButton = false
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
   @ViewBuilder var title: () -> Title
@@ -91,6 +92,12 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       }
 
       Spacer()
+
+      if reservesRenameButton {
+        Color.clear
+          .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+          .anchorPreference(key: RenameButtonBounds.self, value: .bounds) { $0 }
+      }
 
       HStack(spacing: 5) {
         if let displaySelectionIndex {

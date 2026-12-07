@@ -1,12 +1,20 @@
 import Defaults
 import SwiftUI
 
+struct RenameButtonBounds: PreferenceKey {
+  static var defaultValue: Anchor<CGRect>? { nil }
+
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = nextValue() ?? value
+  }
+}
+
 struct HistoryItemView: View {
   @Bindable var item: HistoryItemDecorator
   var previous: HistoryItemDecorator?
   var next: HistoryItemDecorator?
   var index: Int
-  var compactThumbnail = false
+  var maximumThumbnailHeight: CGFloat?
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -46,37 +54,43 @@ struct HistoryItemView: View {
     if appState.renamingItem == item {
       HistoryItemRenameView(item: item)
     } else {
-      HStack(spacing: 0) {
-        copyButton
-        if item.item.group != nil && item.isSelected {
-          Button {
-            appState.startRenaming(item)
-          } label: {
-            Image(systemName: "pencil")
-              .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+      copyButton
+        .overlayPreferenceValue(RenameButtonBounds.self) { anchor in
+          if item.isSelected, let anchor {
+            GeometryReader { geometry in
+              let bounds = geometry[anchor]
+              Button {
+                appState.startRenaming(item)
+              } label: {
+                Image(systemName: "pencil")
+                  .frame(width: bounds.width, height: bounds.height)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .foregroundStyle(.white)
+              .help(Text("group_rename"))
+              .accessibilityLabel(Text("group_rename"))
+              .accessibilityIdentifier("history-item-rename")
+              .position(x: bounds.midX, y: bounds.midY)
+            }
           }
-          .buttonStyle(.plain)
-          .help(Text("group_rename"))
-          .accessibilityLabel(Text("group_rename"))
-          .accessibilityIdentifier("history-item-rename")
         }
-      }
-      .disabled(appState.renamingItem != nil)
-      .contextMenu {
-        if item.item.group != nil {
-          Button("group_rename") { appState.startRenaming(item) }
-          Divider()
+        .disabled(appState.renamingItem != nil)
+        .contextMenu {
+          if item.item.group != nil {
+            Button("group_rename") { appState.startRenaming(item) }
+            Divider()
+          }
+          MoveToHistoryGroupMenu(item: item)
         }
-        MoveToHistoryGroupMenu(item: item)
-      }
     }
   }
 
   private var copyButton: some View {
-    let thumbnail = item.thumbnailImage
-    let image = compactThumbnail ? thumbnail.map {
-      $0.resized(to: NSSize(width: $0.size.width, height: Popup.itemHeight))
-    } : thumbnail
+    let image = item.thumbnailImage.map { thumbnail in
+      guard let maximumThumbnailHeight, thumbnail.size.height > maximumThumbnailHeight else { return thumbnail }
+      return thumbnail.resized(to: NSSize(width: thumbnail.size.width, height: maximumThumbnailHeight))
+    }
     return ListItemView(
       id: item.id,
       selectionId: item.id,
@@ -88,12 +102,22 @@ struct HistoryItemView: View {
       isSelected: item.isSelected,
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
-      showTitleWithImage: compactThumbnail || item.item.alias != nil,
+      showTitleWithImage: item.item.alias != nil || item.searchContext != nil,
+      reservesRenameButton: item.item.group != nil,
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {
-        Text(verbatim: item.title).layoutPriority(1)
-        if item.item.alias != nil, !item.hasImage {
+        Text(verbatim: item.title).layoutPriority(item.searchContext == nil ? 1 : 0)
+        if let context = item.searchContext {
+          HStack(spacing: 3) {
+            if context.isGroup { Image(systemName: "folder") }
+            Text(context.text)
+              .truncationMode(.tail)
+              .accessibilityIdentifier("history-search-context")
+          }
+          .font(.caption)
+          .layoutPriority(1)
+        } else if item.item.group != nil, item.item.alias != nil, !item.hasImage, item.text != item.title {
           Text(verbatim: item.text.shortened(to: 100)).font(.caption).opacity(0.7)
         }
       }
