@@ -184,6 +184,9 @@ final class InteractionComparison: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [overwritten], timeout: 0.4), .completed)
     XCTAssertEqual(board.changeCount, originalCount)
     XCTAssertEqual(board.string(forType: .string), "Clipboard sentinel")
+    XCTAssertTrue(searchField.exists, "Empty Return with no selection must leave the popup open.")
+    attach("folded-empty-return-clipboard", "text=\(String(reflecting: board.string(forType: .string))) "
+      + "changeCount=\(originalCount) → \(board.changeCount)")
     capture("08-folded-with-no-selection", app)
 
     assertUnmatchedQueryCanCopy(in: app)
