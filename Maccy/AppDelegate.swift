@@ -113,7 +113,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       ContentView()
     }
     #if DEBUG
-    if CommandLine.arguments.contains("folder-pointer-fixture") {
+    let stressFixture = CommandLine.arguments.contains("folder-stress-fixture")
+    if CommandLine.arguments.contains("folder-pointer-fixture") || stressFixture {
       Task { @MainActor in
         let state = AppState.shared
         Defaults[.ignoreEvents] = true
@@ -136,8 +137,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let pin = try entry("Pinned example")
         state.history.togglePin(pin)
         let member = try entry("git status --short")
-        try state.history.move(member, toGroupNamed: "Commands")
+        let commandGroup = stressFixture ? "01 Commands" : "Commands"
+        try state.history.move(member, toGroupNamed: commandGroup)
         try state.history.rename(member, to: "Working tree")
+        if stressFixture {
+          let longName = "02 Notes and long command examples for the shared development environment"
+          let longText = String(repeating: "docker compose logs --tail=50 api\n", count: 24)
+          try state.history.move(entry(longText), toGroupNamed: longName)
+          let vacant = try entry("Former member of an empty folder")
+          try state.history.move(vacant, toGroupNamed: "03 Empty folder")
+          try state.history.move(vacant, toGroupNamed: nil)
+          let image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!
+          let screenshot = HistoryItem(contents: [
+            HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation!)
+          ])
+          try state.history.move(state.history.add(screenshot), toGroupNamed: commandGroup)
+          let file = HistoryItem(contents: [
+            HistoryItemContent(type: NSPasteboard.PasteboardType.fileURL.rawValue,
+                               value: Data("file:///tmp/group-preview-example.txt".utf8))
+          ])
+          try state.history.move(state.history.add(file), toGroupNamed: commandGroup)
+          for index in 4...12 {
+            try state.history.move(entry("Example for group \(index)"), toGroupNamed: String(format: "%02d Samples", index))
+          }
+          for index in 1...40 {
+            _ = try entry("Copy \(index) · Synthetic terminal output")
+          }
+        }
         _ = try entry("Recent example")
         state.history.expand(nil)
         panel.open(height: 260, at: .center)
