@@ -36,8 +36,9 @@ final class InteractionComparison: XCTestCase {
     let app = launch()
     XCTAssertTrue(app.staticTexts[latest].waitForExistence(timeout: 8))
     let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+    let usesFolders = folder.exists
     let command = item(rawCommand, in: app)
-    if folder.exists {
+    if usesFolders {
       hover(folder)
       let preview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
       XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
@@ -47,6 +48,14 @@ final class InteractionComparison: XCTestCase {
     hover(command)
     XCTAssertTrue(app.staticTexts[rawCommand].waitForExistence(timeout: 5), app.debugDescription)
     capture("03-item-preview", app)
+    if !usesFolders {
+      search(rawCommand, in: app)
+      let results = app.buttons.matching(identifier: "copy-history-item")
+      let onlyCommand = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "count == 1"), object: results
+      )
+      XCTAssertEqual(XCTWaiter.wait(for: [onlyCommand], timeout: 5), .completed)
+    }
     let rename = app.buttons["history-item-rename"]
     let editor = rename.exists ? rename : app.buttons["edit-item"]
     XCTAssertTrue(editor.exists)
@@ -55,16 +64,22 @@ final class InteractionComparison: XCTestCase {
       NSPredicate(format: "label == %@ OR identifier == %@", "Title", "history-item-title")
     ).firstMatch
     XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertEqual(title.value as? String, rawCommand)
     capture("04-edit-title", app)
 
     app.typeKey("a", modifierFlags: [.command])
     app.typeText("Working tree")
     app.typeKey(.return, modifierFlags: [])
+    let editorClosed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
+    XCTAssertEqual(XCTWaiter.wait(for: [editorClosed], timeout: 5), .completed)
+    if !usesFolders {
+      search("Working tree", in: app)
+    }
     let renamed = item("Working tree", in: app)
     XCTAssertTrue(renamed.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertTrue(app.staticTexts[rawCommand].waitForExistence(timeout: 5), app.debugDescription)
     capture("05-renamed-preview", app)
-    hover(renamed)
-    app.typeKey(.return, modifierFlags: [])
+    renamed.click()
     assertCopied(rawCommand)
     app.terminate()
   }
@@ -85,6 +100,14 @@ final class InteractionComparison: XCTestCase {
     XCTAssertTrue(item.exists)
     item.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
     item.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+  }
+
+  private func search(_ text: String, in app: XCUIApplication) {
+    let field = app.textFields.firstMatch
+    XCTAssertTrue(field.exists)
+    field.click()
+    field.typeKey("a", modifierFlags: [.command])
+    field.typeText(text)
   }
 
   private func assertCopied(_ expected: String) {
