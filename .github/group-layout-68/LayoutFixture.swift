@@ -24,7 +24,7 @@ extension AppDelegate {
         state.preview.slideoutWidth = 230
         try await state.history.load()
 
-        func entry(_ text: String, type: NSPasteboard.PasteboardType = .string, data: Data? = nil)
+        @MainActor func entry(_ text: String, type: NSPasteboard.PasteboardType = .string, data: Data? = nil)
           -> HistoryItemDecorator {
           let item = HistoryItem(contents: [
             HistoryItemContent(type: type.rawValue, value: data ?? Data(text.utf8))
