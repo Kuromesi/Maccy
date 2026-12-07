@@ -518,6 +518,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func rename(_ item: HistoryItemDecorator, to name: String) throws {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).removingScalarsUnsafeForTitleLayout()
     try Storage.shared.context.transaction {
+      if trimmed.isEmpty && !item.hasImage {
+        item.item.title = item.item.generateTitle()
+      }
       item.item.alias = trimmed.isEmpty || trimmed == item.item.title ? nil : trimmed
     }
     item.title = item.item.displayTitle

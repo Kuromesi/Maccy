@@ -37,11 +37,14 @@ struct HistoryGroupRow: View {
     .excludeFromWindowMovableByBackground()
     .onMouseMove {
       guard !appState.editingText, !appState.navigator.isDragAndDropInProgress else { return }
+      appState.navigator.isKeyboardNavigating = false
       if appState.navigator.selectedGroup != group { appState.navigator.selectGroup(group) }
-      hoverPending = !expanded
+      hoverPending = appState.history.expandedGroup != group
     }
     .onHover { if !$0 { hoverPending = false } }
-    .onChange(of: appState.navigator.isKeyboardNavigating) { if appState.navigator.isKeyboardNavigating { hoverPending = false } }
+    .onChange(of: appState.navigator.isKeyboardNavigating) {
+      if appState.navigator.isKeyboardNavigating { hoverPending = false }
+    }
     .task(id: hoverPending) {
       guard hoverPending else { return }
       try? await Task.sleep(for: .milliseconds(300))

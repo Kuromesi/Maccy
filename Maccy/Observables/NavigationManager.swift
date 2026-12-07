@@ -201,8 +201,10 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   func selectGroup(_ group: HistoryGroup) {
+    hoverSelectionWhileKeyboardNavigating = nil
     selectWithoutScrolling()
     selectedGroup = group
+    announceForAccessibility { group.name }
   }
 
   func select(row: HistoryRow?) {
