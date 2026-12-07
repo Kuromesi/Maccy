@@ -112,6 +112,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
       ContentView()
     }
+    #if DEBUG
+    if CommandLine.arguments.contains("folder-pointer-fixture") {
+      Task { @MainActor in
+        let state = AppState.shared
+        Defaults[.ignoreEvents] = true
+        Defaults[.popupPosition] = .center
+        Defaults[.previewDelay] = 250
+        Defaults[.openPreviewAutomatically] = true
+        Defaults[.pinTo] = .top
+        Defaults[.showFooter] = false
+        Defaults[.windowSize] = NSSize(width: 340, height: 410)
+        state.preview.contentWidth = 340
+        state.preview.slideoutWidth = 230
+        try await state.history.load()
+        func entry(_ value: String) throws -> HistoryItemDecorator {
+          let item = HistoryItem()
+          item.contents = [HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(value.utf8))]
+          item.title = value
+          try state.history.insertIntoStorage(item)
+          return state.history.add(item)
+        }
+        let pin = try entry("Pinned example")
+        state.history.togglePin(pin)
+        let member = try entry("git status --short")
+        try state.history.move(member, toGroupNamed: "Commands")
+        try state.history.rename(member, to: "Working tree")
+        _ = try entry("Recent example")
+        state.history.expand(nil)
+        panel.open(height: 260, at: .center)
+      }
+    }
+    #endif
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

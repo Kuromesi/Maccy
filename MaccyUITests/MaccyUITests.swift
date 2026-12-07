@@ -925,3 +925,46 @@ class MaccyUITests: XCTestCase {
 }
 // swiftlint:enable type_body_length
 // swiftlint:enable file_length
+
+
+@MainActor
+final class FolderPointerPreviewTests: XCTestCase {
+  func testFolderAndOriginalUnderThePointer() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["enable-testing", "folder-pointer-fixture"]
+    app.launch()
+    let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+    let rows = app.buttons.matching(identifier: "copy-history-item")
+    let recent = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent example")).firstMatch
+    let pin = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Pinned example")).firstMatch
+    let member = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Working tree")).firstMatch
+    guard folder.waitForExistence(timeout: 8), recent.exists, pin.exists else {
+      XCTFail("Fixture rows are missing: " + app.debugDescription)
+      return
+    }
+    guard !folder.frame.isEmpty, folder.frame.midY.isFinite else {
+      XCTFail("Folder is outside the window: " + app.debugDescription)
+      return
+    }
+    XCTAssertLessThan(pin.frame.midY, folder.frame.midY)
+    XCTAssertLessThan(folder.frame.midY, recent.frame.midY)
+    XCTAssertFalse(member.exists)
+    func hover(_ row: XCUIElement) {
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+    }
+    hover(folder)
+    let groupPreview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
+    guard groupPreview.waitForExistence(timeout: 5), member.waitForExistence(timeout: 5) else {
+      XCTFail("Folder hover did not show the summary and member: " + app.debugDescription)
+      return
+    }
+    XCTAssertLessThan(groupPreview.frame.midX, folder.frame.midX)
+    hover(member)
+    XCTAssertFalse(groupPreview.waitForExistence(timeout: 1))
+    XCTAssertTrue(app.staticTexts["git status --short"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(member.exists)
+    app.terminate()
+  }
+}
