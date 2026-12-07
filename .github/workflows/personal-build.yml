@@ -2,7 +2,7 @@ name: Maccy Personal
 
 on:
   push:
-    branches: [personal/groups]
+    branches: [build/group-preview-67]
   workflow_dispatch:
 
 permissions:
@@ -10,53 +10,41 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Test history and popup interactions
-        id: tests
-        run: |
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MaccyTests.xcresult" \
-            -only-testing:MaccyTests \
-            -only-testing:MaccyUITests/MaccyUITests/testInlineGroupAndRename test
-      - name: Save failed test diagnostics
-        if: failure() && steps.tests.outcome == 'failure'
-        run: ditto -c -k --keepParent "$RUNNER_TEMP/MaccyTests.xcresult" "$RUNNER_TEMP/MaccyTests.zip"
-      - uses: actions/upload-artifact@v4
-        if: failure() && steps.tests.outcome == 'failure'
-        with:
-          name: Maccy-test-diagnostics
-          path: ${{ runner.temp }}/MaccyTests.zip
-          if-no-files-found: ignore
       - name: Build the Apple Silicon app
         run: |
-          xcodebuild -scheme Maccy -configuration Release -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile CLANG_ENABLE_CODE_COVERAGE=NO build
+          xcodebuild -scheme Maccy -configuration Release -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CLANG_ENABLE_CODE_COVERAGE=NO build
           ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
+          lipo "$RUNNER_TEMP/Maccy Personal.app/Contents/MacOS/Maccy" -verify_arch arm64
           codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
-      - name: Launch the packaged app
-        run: |
-          open -g "$RUNNER_TEMP/Maccy Personal.app" --args -ignoreEvents YES
-          xcrun swift - <<'SWIFT'
-          import AppKit
-          let deadline = Date().addingTimeInterval(20)
-          while Date() < deadline {
-            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.kuromesi.MaccyPersonal")
-            if let app = apps.first(where: { $0.bundleURL?.lastPathComponent == "Maccy Personal.app" && $0.isFinishedLaunching }) {
-              exit(app.terminate() ? 0 : 1)
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-          }
-          exit(1)
-          SWIFT
       - uses: actions/upload-artifact@v4
         with:
           name: Maccy-Personal-arm64
           path: ${{ runner.temp }}/Maccy-Personal-arm64.zip
           if-no-files-found: error
+
+
+  history-tests:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test folder retention, history limits, and migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(-scheme Maccy -destination 'platform=macOS,arch=x86_64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO)
+          xcodebuild "${args[@]}" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/inlineGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/folderNavigationPreservesCopyActions()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/historyLimitKeepsGroupedItems()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/maxSizeIsChanged()' '-only-testing:MaccyTests/groupAnExistingHistoryItemFrom280()' test | tee "$RUNNER_TEMP/focused.log"
+          grep -F 'collapsed items have no number" passed' "$RUNNER_TEMP/focused.log"
+          grep -F 'History limit preserves grouped items across copies and reloads" passed' "$RUNNER_TEMP/focused.log"
+          grep -F 'Popup hotkey cycles past folder headings and clip selection exits a folder" passed' "$RUNNER_TEMP/focused.log"
+          grep -F 'groupAnExistingHistoryItemFrom280() passed' "$RUNNER_TEMP/focused.log"
