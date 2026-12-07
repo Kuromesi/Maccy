@@ -123,6 +123,9 @@ private struct HistoryItemRenameView: View {
       LabeledContent {
         TextField("", text: $name)
           .focused($focused)
+          .onAppear {
+            DispatchQueue.main.async { focused = true }
+          }
           .accessibilityLabel(Text("Alias", tableName: "PinsSettings"))
           .accessibilityIdentifier("history-item-title")
           .onSubmit(save)
@@ -150,7 +153,6 @@ private struct HistoryItemRenameView: View {
     .padding(8)
     .background(.regularMaterial, in: .rect(cornerRadius: Popup.cornerRadius))
     .onExitCommand(perform: appState.finishRenaming)
-    .task { focused = true }
     .excludeFromWindowMovableByBackground()
   }
 

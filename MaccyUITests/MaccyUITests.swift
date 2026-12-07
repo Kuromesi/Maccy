@@ -160,9 +160,9 @@ class MaccyUITests: XCTestCase {
     let title = app.textFields["history-item-title"]
     assertExists(title)
     XCTAssertEqual(title.value as? String, copy2)
-    title.typeKey("a", modifierFlags: .command)
-    title.typeText("Saved command")
-    title.typeKey(.return, modifierFlags: [])
+    app.typeKey("a", modifierFlags: .command)
+    app.typeText("Saved command")
+    app.typeKey(.return, modifierFlags: [])
     let renamed = items["Saved command"]
     assertExists(renamed)
 

@@ -65,10 +65,8 @@ struct ContentView: View {
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, scenePhase)
-    .onChange(of: appState.editingText) { _, isEditingItem in
-      // A sheet's text controls otherwise remain the logical focus target after
-      // dismissal, preventing the popup's key handler from receiving shortcuts.
-      searchFocused = !isEditingItem
+    .onChange(of: appState.editingText) { _, editing in
+      if !editing { searchFocused = true }
     }
     // FloatingPanel is not a scene, so let's implement custom scenePhase..
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
