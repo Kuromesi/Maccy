@@ -36,14 +36,10 @@ struct MoveToHistoryGroupMenu: View {
 
   var body: some View {
     Menu("group_move") {
-      Picker("group_move", selection: Binding(get: { item.item.group?.name }, set: move)) {
-        Text("group_ungrouped").tag(nil as String?)
-        ForEach(appState.history.groups) { group in
-          Text(verbatim: group.name).tag(Optional(group.name))
-        }
+      groupButton(nil)
+      ForEach(appState.history.groups) { group in
+        groupButton(group.name)
       }
-      .pickerStyle(.inline)
-      .labelsHidden()
       Divider()
       Button("group_new_menu") {
         appState.isEditingItem = true
@@ -52,11 +48,19 @@ struct MoveToHistoryGroupMenu: View {
     }
   }
 
-  private func move(to name: String?) {
-    do {
-      try appState.history.move(item, toGroupNamed: name)
-    } catch {
-      NSApp.presentError(error)
+  private func groupButton(_ name: String?) -> some View {
+    Button {
+      do {
+        try appState.history.move(item, toGroupNamed: name)
+      } catch {
+        NSApp.presentError(error)
+      }
+    } label: {
+      Label {
+        Text(verbatim: name ?? String(localized: "group_ungrouped"))
+      } icon: {
+        if item.item.group?.name == name { Image(systemName: "checkmark") }
+      }
     }
   }
 }
