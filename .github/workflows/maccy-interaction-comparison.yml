@@ -1,4 +1,4 @@
-name: Compare clipboard behavior with Maccy 2.8.0
+name: Verify empty Return with the default Maccy menu
 on:
   push:
     branches: [test/group-clipboard-68]
@@ -8,37 +8,28 @@ permissions:
 
 jobs:
   macos:
-    name: macOS comparison (${{ matrix.variant }})
+    name: macOS personal default menu
     runs-on: macos-26-intel
     timeout-minutes: 17
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [upstream, personal]
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      PERSONAL_REVISION: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
     steps:
       - uses: actions/checkout@v4
-      - name: Open the same fixture on the selected version
-        env:
-          VARIANT: ${{ matrix.variant }}
-          PERSONAL_REVISION: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
+      - name: Check out build 68 source
         run: |
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
-          if [ "$VARIANT" = upstream ]; then
-            expected_revision=7c1644bfbed1dd0d703ecdbaf4a1b9a3a1d0b295
-            git fetch --depth=1 origin tag 2.8.0
-          else
-            expected_revision="$PERSONAL_REVISION"
-            git fetch --depth=1 origin "$expected_revision"
-          fi
+          git fetch --depth=1 origin "$PERSONAL_REVISION"
           git switch --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$expected_revision"
-          python3 "$RUNNER_TEMP/fixture/fixture.py" "$VARIANT"
+          test "$(git rev-parse HEAD)" = "$PERSONAL_REVISION"
+      - name: Install the named-pasteboard test fixture
+        run: python3 "$RUNNER_TEMP/fixture/fixture.py" personal
+      - name: Run the default-menu regression
+        run: |
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' \
             -derivedDataPath "$RUNNER_TEMP/comparison" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Comparison.xcresult" \
-            -only-testing:MaccyUITests/InteractionComparison test
+            -only-testing:MaccyUITests/InteractionComparison/testFoldedOnlyGroupsWithDefaultFooterKeepClipboardOnEmptyReturn test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -48,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-clipboard-qa68-${{ matrix.variant }}
+          name: Maccy-clipboard-qa68-default-menu
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
