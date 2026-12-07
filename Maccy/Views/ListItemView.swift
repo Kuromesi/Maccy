@@ -1,6 +1,14 @@
 import Defaults
 import SwiftUI
 
+extension HorizontalAlignment {
+  private enum RenameColumn: AlignmentID {
+    static func defaultValue(in dimensions: ViewDimensions) -> CGFloat { dimensions[HorizontalAlignment.center] }
+  }
+
+  static let renameColumn = HorizontalAlignment(RenameColumn.self)
+}
+
 enum SelectionAppearance {
   case none
   case topConnection
@@ -96,7 +104,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       if reservesRenameButton {
         Color.clear
           .frame(width: Popup.itemHeight, height: Popup.itemHeight)
-          .anchorPreference(key: RenameButtonBounds.self, value: .bounds) { $0 }
+          .alignmentGuide(.renameColumn) { $0[HorizontalAlignment.center] }
       }
 
       HStack(spacing: 5) {

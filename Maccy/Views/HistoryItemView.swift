@@ -1,14 +1,6 @@
 import Defaults
 import SwiftUI
 
-struct RenameButtonBounds: PreferenceKey {
-  static var defaultValue: Anchor<CGRect>? { nil }
-
-  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-    value = nextValue() ?? value
-  }
-}
-
 struct HistoryItemView: View {
   @Bindable var item: HistoryItemDecorator
   var previous: HistoryItemDecorator?
@@ -54,35 +46,31 @@ struct HistoryItemView: View {
     if appState.renamingItem == item {
       HistoryItemRenameView(item: item)
     } else {
-      copyButton
-        .overlayPreferenceValue(RenameButtonBounds.self) { anchor in
-          if item.isSelected, let anchor {
-            GeometryReader { geometry in
-              let bounds = geometry[anchor]
-              Button {
-                appState.startRenaming(item)
-              } label: {
-                Image(systemName: "pencil")
-                  .frame(width: bounds.width, height: bounds.height)
-                  .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .foregroundStyle(.white)
-              .help(Text("group_rename"))
-              .accessibilityLabel(Text("group_rename"))
-              .accessibilityIdentifier("history-item-rename")
-              .position(x: bounds.midX, y: bounds.midY)
-            }
+      ZStack(alignment: Alignment(horizontal: .renameColumn, vertical: .center)) {
+        copyButton
+        if item.item.group != nil && item.isSelected {
+          Button {
+            appState.startRenaming(item)
+          } label: {
+            Image(systemName: "pencil")
+              .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+              .contentShape(Rectangle())
           }
+          .buttonStyle(.plain)
+          .foregroundStyle(.white)
+          .help(Text("group_rename"))
+          .accessibilityLabel(Text("group_rename"))
+          .accessibilityIdentifier("history-item-rename")
         }
-        .disabled(appState.renamingItem != nil)
-        .contextMenu {
-          if item.item.group != nil {
-            Button("group_rename") { appState.startRenaming(item) }
-            Divider()
-          }
-          MoveToHistoryGroupMenu(item: item)
+      }
+      .disabled(appState.renamingItem != nil)
+      .contextMenu {
+        if item.item.group != nil {
+          Button("group_rename") { appState.startRenaming(item) }
+          Divider()
         }
+        MoveToHistoryGroupMenu(item: item)
+      }
     }
   }
 

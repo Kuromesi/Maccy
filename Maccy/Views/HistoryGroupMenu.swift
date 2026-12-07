@@ -37,13 +37,11 @@ struct HistoryGroupRow: View {
     .accessibilityIdentifier("history-group-row")
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
-    .hoverSelectionId(group.rowID)
     .onMouseMove {
       guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
             !appState.navigator.isMultiSelectInProgress else { return }
       appState.navigator.isKeyboardNavigating = false
-      if appState.navigator.selectedGroup != group { appState.navigator.selectGroup(group) }
-      hoverPending = count > 0 && appState.history.expandedGroup != group
+      hoverPending = appState.navigator.selectedGroup != group || (count > 0 && appState.history.expandedGroup != group)
     }
     .onHover { if !$0 { hoverPending = false } }
     .onChange(of: appState.navigator.isKeyboardNavigating) {
@@ -52,10 +50,12 @@ struct HistoryGroupRow: View {
     .task(id: hoverPending) {
       guard hoverPending else { return }
       try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled, !appState.editingText, appState.navigator.selectedGroup == group else { return }
+      guard !Task.isCancelled, !appState.editingText else { return }
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
-      appState.history.expand(group)
+      // Crossing a folder on the way to the preview toolbar should keep the item's actions in place.
+      appState.navigator.selectGroup(group)
+      if count > 0 { appState.history.expand(group) }
     }
   }
 }
