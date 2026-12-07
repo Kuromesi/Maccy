@@ -22,7 +22,7 @@ private struct HistoryItemQuery {
 @MainActor
 class MaccyUITests: XCTestCase {
   let app = XCUIApplication()
-  let pasteboard = NSPasteboard.general
+  let pasteboard = NSPasteboard(name: .init("com.kuromesi.MaccyPersonal.InlineTests.clipboard"))
 
   let copy1 = UUID().uuidString
   let copy2 = UUID().uuidString
