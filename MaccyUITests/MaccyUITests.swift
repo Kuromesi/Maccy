@@ -128,12 +128,19 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
-  func testMoveToGroupAndFilter() {
-    popUpWithMouse()
+  func testMoveToGroupAndFilter() async throws {
+    continueAfterFailure = false
+    let runningApp = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    let appURL = try XCTUnwrap(runningApp.bundleURL)
+    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
     let entry = items[copy2]
-    assertExists(entry)
+    XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
     entry.rightClick()
-    app.menuItems["Move to Group"].firstMatch.hover()
+    let move = app.menuItems["Move to Group"].firstMatch
+    XCTAssertTrue(move.waitForExistence(timeout: 3), app.debugDescription)
+    move.hover()
     app.menuItems["New Group…"].firstMatch.click()
     let name = app.textFields["history-group-name"]
     assertExists(name)
@@ -148,7 +155,7 @@ class MaccyUITests: XCTestCase {
     search(String(copy2.prefix(8)))
     app.typeKey("1", modifierFlags: [.command])
     assertPasteboardStringEquals(copy2)
-    popUpWithMouse()
+    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
     filter.click()
     app.menuItems["Ungrouped"].firstMatch.click()
     assertExists(items[copy1])
