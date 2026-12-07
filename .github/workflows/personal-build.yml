@@ -16,19 +16,12 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Build the Apple Silicon app
-        run: |
-          xcodebuild -scheme Maccy -configuration Release -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile CLANG_ENABLE_CODE_COVERAGE=NO build
-          ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
-          ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
       - name: Test history and popup interactions
         id: tests
         run: |
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -test-iterations 1 -resultBundlePath "$RUNNER_TEMP/MaccyTests.xcresult" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MaccyTests.xcresult" \
             -only-testing:MaccyTests \
             -only-testing:MaccyUITests/MaccyUITests/testMoveToGroupAndFilter test
       - name: Save failed test diagnostics
@@ -40,6 +33,13 @@ jobs:
           name: Maccy-test-diagnostics
           path: ${{ runner.temp }}/MaccyTests.zip
           if-no-files-found: ignore
+      - name: Build the Apple Silicon app
+        run: |
+          xcodebuild -scheme Maccy -configuration Release -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile CLANG_ENABLE_CODE_COVERAGE=NO build
+          ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Maccy-Personal-arm64
