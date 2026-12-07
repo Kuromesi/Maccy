@@ -57,6 +57,9 @@ struct ContentView: View {
       }
     }
     .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)
+    .sheet(item: $appState.newGroupItem, onDismiss: { appState.isEditingItem = false }) { item in
+      NewHistoryGroupView(item: item)
+    }
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, scenePhase)

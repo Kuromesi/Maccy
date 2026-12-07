@@ -128,6 +128,32 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
+  func testMoveToGroupAndFilter() {
+    popUpWithMouse()
+    let entry = items[copy2]
+    assertExists(entry)
+    entry.rightClick()
+    app.menuItems["Move to Group"].firstMatch.hover()
+    app.menuItems["New Group…"].firstMatch.click()
+    let name = app.textFields["history-group-name"]
+    assertExists(name)
+    name.typeText("Work")
+    app.buttons["history-group-save"].click()
+
+    let filter = app.descendants(matching: .any).matching(identifier: "history-group-filter").firstMatch
+    filter.click()
+    app.menuItems["Work"].firstMatch.click()
+    assertExists(items[copy2])
+    assertNotExists(items[copy1])
+    filter.click()
+    app.menuItems["Ungrouped"].firstMatch.click()
+    assertExists(items[copy1])
+    assertNotExists(items[copy2])
+    filter.click()
+    app.menuItems["All"].firstMatch.click()
+    assertExists(items[copy2])
+  }
+
   func testCopyWithClick() {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
@@ -597,7 +623,7 @@ class MaccyUITests: XCTestCase {
   }
 
   private func pressStatusItemViaAccessibility() {
-    let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "org.p0deje.Maccy")
+    let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.kuromesi.MaccyPersonal")
       .max { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }?
       .processIdentifier
     guard let pid else {

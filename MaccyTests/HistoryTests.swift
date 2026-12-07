@@ -40,6 +40,39 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [second, first])
     }
 
+    @Test("Group filters combine with text search across pinned and unpinned history")
+    func groupFilters() async throws {
+      defer {
+        history.searchQuery = ""
+        history.groupFilter = .all
+      }
+      let status = history.add(historyItem("git status"))
+      let diff = history.add(historyItem("git diff"))
+      let outside = history.add(historyItem("git diff --stat"))
+      history.togglePin(diff)
+      try history.move(status, toGroupNamed: "Commands")
+      try history.move(diff, toGroupNamed: "Commands")
+
+      history.groupFilter = .named("Commands")
+      #expect(history.pinnedItems == [diff])
+      #expect(history.unpinnedItems == [status])
+      history.searchQuery = "diff"
+      try await history.load()
+      #expect(history.items.map(\.title) == ["git diff"])
+
+      history.groupFilter = .ungrouped
+      #expect(history.items.map(\.title) == [outside.title])
+      let copiedAgain = history.add(historyItem("git status"))
+      #expect(copiedAgain.item.group?.name == "Commands")
+      history.searchQuery = ""
+      history.groupFilter = .named("Commands")
+      #expect(history.items.contains(copiedAgain))
+      try history.move(copiedAgain, toGroupNamed: nil)
+      #expect(history.unpinnedItems.isEmpty)
+      #expect(history.pinnedItems.map(\.title) == ["git diff"])
+      #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
+    }
+
     @Test("Adding persisted duplicate")
     func addingPersistedDuplicate() throws {
       let first = historyItem("foo")

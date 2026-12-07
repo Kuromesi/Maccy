@@ -12,7 +12,7 @@ struct PinsView: View {
   @State private var draggedItems: [HistoryItemDecorator] = []
 
   private var isDragAndDropEnabled: Bool {
-    appState.history.searchQuery.isEmpty
+    !appState.history.isFiltered
   }
 
   var body: some View {

@@ -1,4 +1,12 @@
 "search_placeholder" = "type to search…";
+"group_filter" = "Filter by group";
+"group_all" = "All";
+"group_ungrouped" = "Ungrouped";
+"group_move" = "Move to Group";
+"group_new_menu" = "New Group…";
+"group_new_title" = "New Group";
+"group_name" = "Group name";
+"group_create_and_move" = "Create and Move";
 "clear_tooltip" = "Clear unpinned items.\nSelect with ⇧ to clear all.";
 "clear_all_tooltip" = "Clear all items.";
 "about_tooltip" = "Read more about the application.";
