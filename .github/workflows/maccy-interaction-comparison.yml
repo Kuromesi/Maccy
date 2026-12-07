@@ -22,7 +22,7 @@ jobs:
       - name: Open the same fixture on the selected version
         env:
           VARIANT: ${{ matrix.variant }}
-          PERSONAL_REVISION: cfc4a459e58e9366f52987d57dccf368c90b34db
+          PERSONAL_REVISION: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
         run: |
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
           if [ "$VARIANT" = upstream ]; then

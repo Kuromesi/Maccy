@@ -106,6 +106,36 @@ options = json.loads(plan.read_text())
 options["defaultOptions"].pop("testRepetitionMode", None)
 plan.write_text(json.dumps(options))
 
+if variant == "personal":
+    toolbar = Path("Maccy/Views/ToolbarView.swift")
+    source = "import AppKit\n" + toolbar.read_text()
+    ocr_button = "        if selectedImageItem != nil {\n          ToolbarButton {\n"
+    sheet = "    .sheet(item: $editingItem, onDismiss:"
+    finish_editing = "  private func finishEditingPinnedItem() {"
+    assert all(source.count(marker) == 1 for marker in (ocr_button, sheet, finish_editing))
+    source = source.replace(ocr_button, ocr_button + '            traceClipboardQA("action", text: selectedImageText)\n')
+    source = source.replace(sheet, r'''    .onChange(of: appState.navigator.leadSelection) { _, _ in
+      traceClipboardQA("selection")
+    }
+    .onChange(of: appState.renamingItem?.id) { _, _ in
+      traceClipboardQA("rename")
+    }
+''' + sheet)
+    source = source.replace(finish_editing, r'''  private func traceClipboardQA(_ event: String, text: String? = nil) {
+    guard CommandLine.arguments.contains("ocr-fixture") else { return }
+    let trace = NSPasteboard(name: .init("org.maccy.GroupClipboardQA68.Trace"))
+    let previous = trace.string(forType: .string) ?? ""
+    let item = appState.navigator.selection.first
+    let action = "\(event) point=\(NSEvent.mouseLocation) group=\(String(reflecting: appState.navigator.selectedGroup?.name))"
+    let identity = "id=\(String(reflecting: item?.id)) instance=\(String(reflecting: item.map(ObjectIdentifier.init)))"
+    let titles = "title=\(String(reflecting: item?.item.title)) alias=\(String(reflecting: item?.item.alias)) OCR=\(String(reflecting: text))"
+    trace.clearContents()
+    trace.setString(previous + "\(action) \(identity) \(titles)\n", forType: .string)
+  }
+
+''' + finish_editing)
+    toolbar.write_text(source)
+
 if variant == "upstream":
     project = Path("Maccy.xcodeproj/project.pbxproj")
     source = project.read_text()

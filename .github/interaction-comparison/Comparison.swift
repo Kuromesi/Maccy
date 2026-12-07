@@ -7,6 +7,7 @@ final class InteractionComparison: XCTestCase {
   private let second = "Second recent example"
   private let rawCommand = "git status --short"
   private let board = NSPasteboard(name: .init("org.maccy.GroupClipboardQA68"))
+  private let traceBoard = NSPasteboard(name: .init("org.maccy.GroupClipboardQA68.Trace"))
   private let usesFolders = /* personal fixture */ false
 
   func testRecentSelectionAndCopy() {
@@ -69,10 +70,24 @@ final class InteractionComparison: XCTestCase {
       )
       XCTAssertEqual(XCTWaiter.wait(for: [onlyCommand], timeout: 5), .completed)
     }
-    let rename = app.buttons["history-item-rename"]
-    let editor = rename.exists ? rename : app.buttons["edit-item"]
-    XCTAssertTrue(editor.exists)
-    editor.click()
+    if usesFolders {
+      let rename = app.buttons["history-item-rename"]
+      XCTAssertTrue(rename.waitForExistence(timeout: 5), app.debugDescription)
+      let row = command.frame
+      let pencil = rename.frame
+      attach("pencil-geometry", "row=\(row) pencil=\(pencil) hittable=\(rename.isHittable)")
+      let middle = CGPoint(x: pencil.midX, y: pencil.midY)
+      XCTAssertTrue(row.contains(middle), "The accessible pencil must be inside the selected row.")
+      let target = command.coordinate(withNormalizedOffset: CGVector(
+        dx: (middle.x - row.minX) / row.width,
+        dy: (middle.y - row.minY) / row.height
+      ))
+      target.hover()
+      XCTAssertTrue(rename.exists, "The pencil must stay visible when the pointer moves along the selected row.")
+      target.click()
+    } else {
+      app.buttons["edit-item"].click()
+    }
     let title = app.textFields.matching(
       NSPredicate(format: "label == %@ OR identifier == %@", "Title", "history-item-title")
     ).firstMatch
@@ -102,6 +117,7 @@ final class InteractionComparison: XCTestCase {
 
   func testCopyExtractedTextUsesOCRBeforeAndAfterImageRename() {
     continueAfterFailure = false
+    traceBoard.clearContents()
     let app = launch("ocr-fixture")
     defer { app.terminate() }
     let searchField = app.textFields.firstMatch
@@ -121,16 +137,10 @@ final class InteractionComparison: XCTestCase {
 
     let copyOCR = app.buttons["Copy extracted text."]
     XCTAssertTrue(copyOCR.waitForExistence(timeout: 8), app.debugDescription)
-    XCTAssertTrue(copyOCR.isEnabled)
-    _ = setSentinel()
-    copyOCR.click()
-    assertCopied("Invoice 42")
+    copyExtractedText(with: copyOCR, in: app, phase: "ocr-before-rename")
     if usesFolders {
       renameSelectedImage(to: "Receipt alias", in: app)
-      XCTAssertTrue(copyOCR.isEnabled, app.debugDescription)
-      _ = setSentinel()
-      copyOCR.click()
-      assertCopied("Invoice 42")
+      copyExtractedText(with: copyOCR, in: app, phase: "ocr-after-rename")
     }
     capture("06-ocr-copy-enabled", app)
 
@@ -201,6 +211,25 @@ final class InteractionComparison: XCTestCase {
     XCTAssertTrue(item(name, in: app).waitForExistence(timeout: 5), app.debugDescription)
   }
 
+  private func copyExtractedText(with button: XCUIElement, in app: XCUIApplication, phase: String) {
+    XCTAssertTrue(button.isEnabled, app.debugDescription)
+    let buttonFrame = button.frame
+    let originalCount = setSentinel()
+    capture("\(phase)-before-click", app)
+    button.click()
+    let copied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      self.board.string(forType: .string) == "Invoice 42"
+    }, object: board)
+    let result = XCTWaiter.wait(for: [copied], timeout: 4)
+    let summary = "button=\(buttonFrame) text=\(String(reflecting: board.string(forType: .string))) "
+      + "changeCount=\(originalCount) → \(board.changeCount)\n"
+      + (traceBoard.string(forType: .string) ?? "")
+    attach("\(phase)-clipboard", summary)
+    if result != .completed { capture("\(phase)-after-click", app) }
+    XCTAssertEqual(result, .completed, summary)
+    XCTAssertGreaterThan(board.changeCount, originalCount, summary)
+  }
+
   private func waitForRows(_ count: Int, in app: XCUIApplication) {
     let rows = app.buttons.matching(identifier: "copy-history-item")
     let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: rows)
@@ -251,6 +280,13 @@ final class InteractionComparison: XCTestCase {
 
   private func capture(_ label: String, _ app: XCUIApplication) {
     let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = label
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+
+  private func attach(_ label: String, _ text: String) {
+    let attachment = XCTAttachment(string: text)
     attachment.name = label
     attachment.lifetime = .keepAlways
     add(attachment)
