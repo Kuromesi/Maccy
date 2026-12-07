@@ -1,5 +1,6 @@
 // swiftlint:disable file_length
 import AppKit.NSRunningApplication
+import CoreData
 import Defaults
 import Foundation
 import Logging
@@ -478,6 +479,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func move(_ item: HistoryItemDecorator, toGroupNamed name: String?) throws {
+    guard firstStoredItem(where: { $0.item == item.item }) != nil else {
+      throw CocoaError(.managedObjectReferentialIntegrity, userInfo: [
+        NSLocalizedDescriptionKey: String(localized: "group_item_missing")
+      ])
+    }
     let context = Storage.shared.context
     let existing = groups.first { $0.name == name }
     let destination = name.map { existing ?? HistoryGroup(name: $0) }

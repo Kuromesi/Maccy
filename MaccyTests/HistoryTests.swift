@@ -64,6 +64,10 @@ extension SharedStateTests {
       #expect(history.items.map(\.title) == [outside.title])
       let copiedAgain = history.add(historyItem("git status"))
       #expect(copiedAgain.item.group?.name == "Commands")
+      #expect(throws: CocoaError.self) {
+        try history.move(status, toGroupNamed: "Missing")
+      }
+      #expect(!history.groups.contains { $0.name == "Missing" })
       history.searchQuery = ""
       history.groupFilter = .named("Commands")
       #expect(history.items.contains(copiedAgain))

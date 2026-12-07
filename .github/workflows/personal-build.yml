@@ -19,7 +19,7 @@ jobs:
       - name: Build the Apple Silicon app
         run: |
           xcodebuild -scheme Maccy -configuration Release -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile -enableCodeCoverage NO build
+            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile CLANG_ENABLE_CODE_COVERAGE=NO build
           ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
           codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"

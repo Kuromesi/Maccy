@@ -7,6 +7,7 @@
 "group_new_title" = "新建分组";
 "group_name" = "分组名称";
 "group_create_and_move" = "创建并移动";
+"group_item_missing" = "这条记录已从历史中移除。请重新选择要移动的条目。";
 "clear_tooltip" = "清除未置顶的项目。\n按住 ⇧ 以全部清除。";
 "clear_all_tooltip" = "清除全部项目。";
 "about_tooltip" = "查看更多应用信息。";
