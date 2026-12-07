@@ -21,7 +21,7 @@ jobs:
           xcodebuild -scheme Maccy -configuration Release -destination 'generic/platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CLANG_ENABLE_CODE_COVERAGE=NO build
           ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
-          lipo -verify_arch arm64 "$RUNNER_TEMP/Maccy Personal.app/Contents/MacOS/Maccy"
+          lipo "$RUNNER_TEMP/Maccy Personal.app/Contents/MacOS/Maccy" -verify_arch arm64
           codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
       - uses: actions/upload-artifact@v4
