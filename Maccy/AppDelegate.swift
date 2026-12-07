@@ -5,7 +5,7 @@ import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
-  var panel: FloatingPanel<ContentView>!
+  var panel: FloatingPanel!
 
   @objc
   private lazy var statusItem: NSStatusItem = {
