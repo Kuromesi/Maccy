@@ -168,6 +168,89 @@ final class GroupLayout68Tests: XCTestCase {
     XCTAssertFalse(member.exists, "Right Arrow should still expand a nonempty folder")
   }
 
+
+  func testDefaultPreviewWindowGeometry() throws {
+    let app = launch("preview-window")
+    continueAfterFailure = true
+    let popup = app.dialogs.firstMatch
+    let folder = folder("01 Commands", in: app)
+    let member = item("Working tree", in: app)
+    let recent = item(latestTitle, in: app)
+    let summary = groupPreview(in: app)
+    let originalText = app.staticTexts[original]
+    let recentText = app.staticTexts[latestTitle]
+    let editor = app.buttons["edit-item"]
+    let show = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to show preview.")).firstMatch
+    let hide = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to hide preview.")).firstMatch
+
+    func measure(_ name: String, width: CGFloat, content: XCUIElement? = nil, editing: Bool = false) {
+      let toggle = width == 850 ? hide : show
+      XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(name): preview toggle missing\n\(app.debugDescription)")
+      // The control's label changes when the animation starts, before the panel settles.
+      RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+      let bounds = popup.frame
+      let toggleFrame = toggle.frame
+      let textFrame = content?.frame ?? .null
+      let editorFrame = editing ? editor.frame : CGRect.null
+      print("QA-PREVIEW \(name) window=\(bounds) text=\(textFrame) toggle=\(toggleFrame) edit=\(editorFrame)")
+      capture(name, app)
+      XCTAssertEqual(bounds.width, width, accuracy: 1, name)
+      let margin = bounds.insetBy(dx: -1, dy: -1)
+      XCTAssertTrue(toggle.isHittable && margin.contains(toggleFrame), "\(name): header toggle is clipped")
+      XCTAssertGreaterThan(toggleFrame.minX, bounds.maxX - 55, "\(name): header toggle moved away from the right edge")
+      XCTAssertTrue(recent.isHittable && margin.contains(recent.frame), "\(name): recent entry is clipped")
+      if let content {
+        XCTAssertTrue(content.exists && margin.contains(textFrame), "\(name): preview text is clipped")
+        XCTAssertLessThanOrEqual(textFrame.maxX, bounds.minX + 401, "\(name): preview should fit in the left 400 points")
+      }
+      if editing {
+        XCTAssertTrue(editor.isHittable && margin.contains(editorFrame), "\(name): edit control is clipped")
+        XCTAssertLessThanOrEqual(editorFrame.maxX, bounds.minX + 401, "\(name): edit should fit in the left pane")
+      }
+    }
+
+    hover(folder)
+    XCTAssertTrue(member.waitForExistence(timeout: 6))
+    XCTAssertTrue(summary.waitForExistence(timeout: 6))
+    measure("01-automatic-folder-preview", width: 850, content: summary)
+
+    hover(member)
+    XCTAssertTrue(originalText.waitForExistence(timeout: 5))
+    measure("02-expanded-member-preview", width: 850, content: originalText, editing: true)
+
+    app.typeKey(.leftArrow, modifierFlags: [])
+    XCTAssertTrue(member.waitForNonExistence(timeout: 5))
+    measure("03-collapsed-folder-preview", width: 850, content: summary)
+    hide.click()
+    measure("04-manual-preview-close", width: 450)
+    XCTAssertFalse(summary.exists)
+
+    hover(recent)
+    XCTAssertTrue(recentText.waitForExistence(timeout: 7))
+    measure("05-automatic-recent-preview", width: 850, content: recentText, editing: true)
+    hide.click()
+    measure("06-second-preview-close", width: 450)
+    XCTAssertFalse(recentText.exists)
+
+    show.click()
+    XCTAssertTrue(recentText.waitForExistence(timeout: 5))
+    measure("07-manual-recent-preview", width: 850, content: recentText, editing: true)
+
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(popup.waitForNonExistence(timeout: 5))
+    for keyDown in [true, false] {
+      let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: keyDown))
+      event.flags = [.maskCommand, .maskShift]
+      event.post(tap: .cghidEventTap)
+    }
+    XCTAssertTrue(popup.waitForExistence(timeout: 6), "The popup did not reopen using Command-Shift-C")
+    hover(folder)
+    XCTAssertTrue(member.waitForExistence(timeout: 6))
+    measure("08-reopened-folder-preview", width: 850, content: summary)
+    hide.click()
+    measure("09-reopened-preview-close", width: 450)
+  }
+
   private func launch(_ option: String? = nil) -> XCUIApplication {
     continueAfterFailure = false
     app.launchArguments = ["enable-testing", "layout-fixture"] + (option.map { [$0] } ?? [])

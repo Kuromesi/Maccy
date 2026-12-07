@@ -5,23 +5,24 @@ extension AppDelegate {
   fileprivate func openLayoutFixture() {
     guard CommandLine.arguments.contains("layout-fixture") else { return }
     let compact = CommandLine.arguments.contains("compact-layout")
+    let windowGeometry = CommandLine.arguments.contains("preview-window")
     let imageRecent = CommandLine.arguments.contains("image-recent")
     Task { @MainActor in
       do {
         let state = AppState.shared
-        let width: CGFloat = compact ? 365 : 430
-        let height: CGFloat = compact ? 360 : 640
+        let width: CGFloat = windowGeometry ? 450 : (compact ? 365 : 430)
+        let height: CGFloat = windowGeometry ? 800 : (compact ? 360 : 640)
         Defaults[.ignoreEvents] = true
         Defaults[.pasteByDefault] = false
         Defaults[.popupPosition] = .center
-        Defaults[.previewDelay] = 250
+        Defaults[.previewDelay] = windowGeometry ? 1500 : 250
         Defaults[.openPreviewAutomatically] = true
         Defaults[.pinTo] = .top
         Defaults[.showFooter] = true
         Defaults[.windowSize] = NSSize(width: width, height: height)
         Defaults[.imageMaxHeight] = 72
         state.preview.contentWidth = width
-        state.preview.slideoutWidth = 230
+        state.preview.slideoutWidth = windowGeometry ? 400 : 230
         try await state.history.load()
 
         @MainActor func entry(_ text: String, type: NSPasteboard.PasteboardType = .string, data: Data? = nil)
@@ -33,11 +34,18 @@ extension AppDelegate {
           return state.history.add(item)
         }
 
-        let pin = entry("Pinned example")
-        state.history.togglePin(pin)
+        if !windowGeometry {
+          state.history.togglePin(entry("Pinned example"))
+        }
         let command = entry("git status --short")
         try state.history.move(command, toGroupNamed: "01 Commands")
         try state.history.rename(command, to: "Working tree")
+        if windowGeometry {
+          _ = entry("Recent example")
+          state.history.expand(nil)
+          panel.open(height: state.popup.height, at: .center)
+          return
+        }
         if compact {
           let image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!
           let screenshot = entry("", type: .tiff, data: image.tiffRepresentation!)
