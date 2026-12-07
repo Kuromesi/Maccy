@@ -38,6 +38,9 @@ enum KeyChord: CaseIterable {
   case openPreferences
   case pinOrUnpin
   case selectCurrentItem
+  case expandGroup
+  case collapseGroup
+  case renameItem
   case close
   case togglePreview
   case unknown
@@ -125,6 +128,12 @@ enum KeyChord: CaseIterable {
       self = .close
     case (KeyChord.previewKey, KeyChord.previewModifiers):
       self = .togglePreview
+    case (.rightArrow, []):
+      self = .expandGroup
+    case (.leftArrow, []):
+      self = .collapseGroup
+    case (.f2, []):
+      self = .renameItem
     case (_, _) where !modifierFlags.isDisjoint(with: [.command, .control, .option]):
       self = .ignored
     default:

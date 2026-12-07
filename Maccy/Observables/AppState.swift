@@ -19,6 +19,8 @@ class AppState: Sendable {
 
   var isEditingItem: Bool = false
   var newGroupItem: HistoryItemDecorator?
+  private(set) var renamingItem: HistoryItemDecorator?
+  var editingText: Bool { isEditingItem || renamingItem != nil }
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress || isEditingItem
   }
@@ -59,7 +61,9 @@ class AppState: Sendable {
 
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
-    if !navigator.selection.isEmpty {
+    if let group = navigator.selectedGroup {
+      history.expand(history.expandedGroup == group ? nil : group)
+    } else if !navigator.selection.isEmpty {
       if navigator.isMultiSelectInProgress {
         navigator.isManualMultiSelect = false
         history.startPasteStack(selection: &navigator.selection, flags: modifierFlags)
@@ -77,6 +81,18 @@ class AppState: Sendable {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
     }
+  }
+
+  func startRenaming(_ item: HistoryItemDecorator) {
+    navigator.select(item: item)
+    renamingItem = item
+    preview.cancelAutoOpen()
+    popup.needsResize = true
+  }
+
+  func finishRenaming() {
+    renamingItem = nil
+    popup.needsResize = true
   }
 
   @MainActor
@@ -97,13 +113,13 @@ class AppState: Sendable {
   @MainActor
   func deleteSelection() {
     guard let leadItem = navigator.leadHistoryItem else { return }
-    let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
+    let nextRow = history.navigationRows.nearest(to: .item(leadItem)) { $0.entry?.isSelected != true }
 
     withTransaction(Transaction()) {
       navigator.selection.forEach { _, item in
         history.delete(item)
       }
-      navigator.select(item: nextUnselectedItem)
+      navigator.select(row: nextRow)
     }
   }
 

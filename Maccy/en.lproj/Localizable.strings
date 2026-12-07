@@ -1,6 +1,11 @@
 "search_placeholder" = "type to search…";
-"group_filter" = "Filter by group";
-"group_all" = "All";
+"group_section" = "Groups";
+"group_recent" = "Recent copies";
+"group_rename" = "Rename…";
+"group_original" = "Original";
+"group_done" = "Done";
+"group_expanded" = "Expanded";
+"group_collapsed" = "Collapsed";
 "group_ungrouped" = "Ungrouped";
 "group_move" = "Move to Group";
 "group_new_menu" = "New Group…";

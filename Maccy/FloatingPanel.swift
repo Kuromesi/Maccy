@@ -219,6 +219,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
     super.close()
     let appState = AppState.shared
     appState.preview.state = .closed
+    if appState.renamingItem != nil { appState.finishRenaming() }
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false

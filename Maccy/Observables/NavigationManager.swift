@@ -19,7 +19,9 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   var scrollTarget: UUID?
+  private(set) var selectedGroup: HistoryGroup?
   var leadSelection: UUID? {
+    if let selectedGroup { return selectedGroup.rowID }
     if let item = leadHistoryItem {
       return item.id
     }
@@ -87,15 +89,15 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     }
   }
 
-  var isFirstItemHighlighted: Bool { history.firstVisibleItem == leadHistoryItem }
+  var isFirstItemHighlighted: Bool { history.navigationRows.first?.id == leadSelection }
 
   private func scroll(to id: UUID?, item: HistoryItemDecorator? = nil) {
     scrollTarget = id
   }
 
   func select(id: UUID) {
-    if let item = history.items.first(where: { $0.id == id }) {
-      select(item: item, footerItem: nil)
+    if let row = history.navigationRows.first(where: { $0.id == id }) {
+      select(row: row)
     } else if let item = footer.items.first(where: { $0.id == id }) {
       select(item: nil, footerItem: item)
     } else {
@@ -169,6 +171,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     if let stack = history.pasteStack,
        stack.id == id {
       selectWithoutScrolling(item: nil, footerItem: nil)
+    } else if let group = history.groups.first(where: { $0.rowID == id }) {
+      selectGroup(group)
     } else if let item = history.items.first(where: { $0.id == id }) {
       if !isMultiSelectInProgress {
         selectWithoutScrolling(item: item, footerItem: nil)
@@ -184,6 +188,7 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     item: HistoryItemDecorator? = nil,
     footerItem: FooterItem? = nil
   ) {
+    selectedGroup = nil
     if let item = item {
       selectInHistory(item)
     } else if let footerItem = footerItem {
@@ -193,6 +198,25 @@ class NavigationManager { // swiftlint:disable:this type_body_length
       selection = .init()
       footer.selectedItem = nil
     }
+  }
+
+  func selectGroup(_ group: HistoryGroup) {
+    selectWithoutScrolling()
+    selectedGroup = group
+  }
+
+  func select(row: HistoryRow?) {
+    switch row {
+    case .group(let group, _):
+      selectGroup(group)
+      scrollTarget = group.rowID
+    case .item(let item): select(item: item)
+    case nil: select()
+    }
+  }
+
+  func selectInitialRow() {
+    select(row: history.scrollRows.first ?? history.visiblePins.first.map(HistoryRow.item))
   }
 
   private func selectInHistory(_ item: HistoryItemDecorator) {
@@ -228,19 +252,22 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   func highlightFirst() {
-    if let item = history.firstVisibleItem {
-      selectFromKeyboardNavigation(item: item)
-    } else {
-      selectFromKeyboardNavigation(item: nil)
-    }
+    selectRowFromKeyboard(history.navigationRows.first)
+  }
+
+  private func selectRowFromKeyboard(_ row: HistoryRow?) {
+    isKeyboardNavigating = true
+    isManualMultiSelect = false
+    select(row: row)
   }
 
   func highlightPrevious() {
     guard let lead = leadSelection else { return }
 
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = history.visibleItem(before: historyItem) {
-        selectFromKeyboardNavigation(item: nextItem)
+    let rows = history.navigationRows
+    if let index = rows.firstIndex(where: { $0.id == lead }) {
+      if index > 0 {
+        selectRowFromKeyboard(rows[index - 1])
       } else if history.pasteStack != nil {
         selectWithoutScrolling(item: nil)
       } else {
@@ -249,8 +276,8 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     } else if let footerItem = footer.firstVisibleItem(where: { $0.id == lead }) {
       if let nextItem = footer.visibleItem(before: footerItem) {
         selectFromKeyboardNavigation(footerItem: nextItem)
-      } else if let nextItem = history.lastVisibleItem {
-        selectFromKeyboardNavigation(item: nextItem)
+      } else if let last = rows.last {
+        selectRowFromKeyboard(last)
       }
     }
   }
@@ -263,9 +290,10 @@ class NavigationManager { // swiftlint:disable:this type_body_length
       return
     }
 
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = history.visibleItem(after: historyItem) {
-        selectFromKeyboardNavigation(item: nextItem)
+    let rows = history.navigationRows
+    if let index = rows.firstIndex(where: { $0.id == lead }) {
+      if index + 1 < rows.count {
+        selectRowFromKeyboard(rows[index + 1])
       } else if let nextItem = footer.firstVisibleItem {
         selectFromKeyboardNavigation(footerItem: nextItem)
       } else if allowCycle {
@@ -286,12 +314,13 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   func highlightLast() {
     guard let lead = leadSelection else { return }
 
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if historyItem == history.lastVisibleItem,
+    let rows = history.navigationRows
+    if rows.contains(where: { $0.id == lead }) {
+      if lead == rows.last?.id,
          let nextItem = footer.firstVisibleItem {
         selectFromKeyboardNavigation(footerItem: nextItem)
       } else {
-        selectFromKeyboardNavigation(item: history.lastVisibleItem)
+        selectRowFromKeyboard(rows.last)
       }
     } else if footer.selectedItem != nil {
       selectFromKeyboardNavigation(footerItem: footer.lastVisibleItem)

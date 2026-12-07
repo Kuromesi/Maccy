@@ -23,6 +23,7 @@ struct ContentView: View {
               controller: appState.preview,
               searchFocused: $searchFocused
             )
+            .disabled(appState.renamingItem != nil)
 
             VStack(alignment: .leading, spacing: 0) {
               HistoryListView(
@@ -31,6 +32,7 @@ struct ContentView: View {
               )
 
               FooterView(footer: appState.footer)
+                .disabled(appState.renamingItem != nil)
             }
             .animation(.default.speed(3), value: appState.history.items)
             .animation(
@@ -63,7 +65,7 @@ struct ContentView: View {
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, scenePhase)
-    .onChange(of: appState.isEditingItem) { _, isEditingItem in
+    .onChange(of: appState.editingText) { _, isEditingItem in
       // A sheet's text controls otherwise remain the logical focus target after
       // dismissal, preventing the popup's key handler from receiving shortcuts.
       searchFocused = !isEditingItem

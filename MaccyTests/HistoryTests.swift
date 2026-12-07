@@ -40,11 +40,11 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [second, first])
     }
 
-    @Test("Group filters combine with text search across pinned and unpinned history")
-    func groupFilters() async throws {
+    @Test("Expanded folders contain grouped pins and history exactly once; collapsed items have no number")
+    func inlineGroups() async throws {
       defer {
         history.searchQuery = ""
-        history.groupFilter = .all
+        history.expand(nil)
       }
       let status = history.add(historyItem("git status"))
       let diff = history.add(historyItem("git diff"))
@@ -53,27 +53,37 @@ extension SharedStateTests {
       try history.move(status, toGroupNamed: "Commands")
       try history.move(diff, toGroupNamed: "Commands")
 
-      history.groupFilter = .named("Commands")
-      #expect(history.pinnedItems == [diff])
-      #expect(history.unpinnedItems == [status])
-      history.searchQuery = "diff"
-      try await history.load()
-      #expect(history.items.map(\.title) == ["git diff"])
-
-      history.groupFilter = .ungrouped
-      #expect(history.items.map(\.title) == [outside.title])
+      let commands = try #require(status.item.group)
+      #expect(history.visiblePins.isEmpty)
+      #expect(history.scrollRows.compactMap(\.entry) == [outside, status, diff])
+      #expect(history.scrollRows.contains(.group(commands, count: 2)))
+      history.expand(nil)
+      #expect(history.scrollRows.compactMap(\.entry) == [outside])
+      #expect(status.shortcuts.isEmpty)
+      #expect(!diff.shortcuts.isEmpty)
+      try history.rename(status, to: "Working tree")
       let copiedAgain = history.add(historyItem("git status"))
+      #expect(copiedAgain.title == "Working tree")
+      #expect(copiedAgain.item.text == "git status")
       #expect(copiedAgain.item.group?.name == "Commands")
       #expect(throws: CocoaError.self) {
         try history.move(status, toGroupNamed: "Missing")
       }
       #expect(!history.groups.contains { $0.name == "Missing" })
+      for query in ["Working tree", "git status", "Commands"] {
+        history.searchQuery = query
+        try await history.load()
+        #expect(history.scrollRows.compactMap(\.entry).map(\.title) == ["Working tree"])
+        #expect(!history.scrollRows.contains { $0.entry == nil })
+      }
+      let restored = try #require(history.unpinnedItems.first)
+      #expect(restored.item.alias == "Working tree")
+      try history.rename(restored, to: "")
+      #expect(restored.title == "git status")
+      #expect(restored.item.alias == nil)
       history.searchQuery = ""
-      history.groupFilter = .named("Commands")
-      #expect(history.items.contains(copiedAgain))
-      try history.move(copiedAgain, toGroupNamed: nil)
-      #expect(history.unpinnedItems.isEmpty)
-      #expect(history.pinnedItems.map(\.title) == ["git diff"])
+      try history.move(restored, toGroupNamed: nil)
+      #expect(history.scrollRows.compactMap(\.entry).contains(restored))
       #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
     }
 

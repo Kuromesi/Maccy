@@ -56,7 +56,7 @@ class Search {
   private func fuzzySearch(string: String, within: [Searchable]) -> [SearchResult] {
     let pattern = fuse.createPattern(from: string)
     let searchResults: [SearchResult] = within.compactMap { item in
-      fuzzySearch(for: pattern, in: item.title, of: item)
+      match(item) { fuzzySearch(for: pattern, in: $0, of: item) }
     }
     let sortedResults = searchResults.sorted(by: { ($0.score ?? 0) < ($1.score ?? 0) })
     return sortedResults
@@ -96,7 +96,23 @@ class Search {
     within: [Searchable],
     options: NSString.CompareOptions
   ) -> [SearchResult] {
-    return within.compactMap { simpleSearch(for: string, in: $0.title, of: $0, options: options) }
+    within.compactMap { item in
+      match(item) { simpleSearch(for: string, in: $0, of: item, options: options) }
+    }
+  }
+
+  private func match(_ item: Searchable, using find: (String) -> SearchResult?) -> SearchResult? {
+    if let result = find(item.title) { return result }
+    // Only offsets in the displayed title can safely be highlighted.
+    if item.item.alias != nil || item.item.group != nil, var result = find(item.text) {
+      result.ranges = []
+      return result
+    }
+    if let group = item.item.group, var result = find(group.name) {
+      result.ranges = []
+      return result
+    }
+    return nil
   }
 
   private func simpleSearch(

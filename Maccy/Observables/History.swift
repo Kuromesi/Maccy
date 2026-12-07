@@ -16,13 +16,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   var pasteStack: PasteStack?
   private(set) var groups: [HistoryGroup] = []
-  var groupFilter: HistoryGroupFilter = .all {
-    didSet {
-      guard groupFilter != oldValue else { return }
-      refreshGroupSelection()
-    }
+  private(set) var expandedGroup: HistoryGroup?
+  private(set) var scrollRows: [HistoryRow] = []
+  private(set) var visiblePins: [HistoryItemDecorator] = []
+  var isFiltered: Bool { !searchQuery.isEmpty }
+
+  var navigationRows: [HistoryRow] {
+    let pins = visiblePins.map(HistoryRow.item)
+    return Defaults[.pinTo] == .top ? pins + scrollRows : scrollRows + pins
   }
-  var isFiltered: Bool { !searchQuery.isEmpty || groupFilter != .all }
 
   var items: ConcatenatedCollection<HistoryItemDecorator> {
     switch Defaults[.pinTo] {
@@ -40,8 +42,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
   var availablePins: [String] { pinManager.availablePins }
 
-  var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
-  var firstUnpinnedItem: HistoryItemDecorator? { unpinnedItems.first }
   var firstStoredUnpinnedItem: HistoryItemDecorator? { allUnpinnedItems.first }
 
   var searchQuery: String = "" {
@@ -51,7 +51,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         updateSearchResults()
 
         if searchQuery.isEmpty {
-          AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+          AppState.shared.navigator.selectInitialRow()
         } else {
           AppState.shared.navigator.highlightFirst()
         }
@@ -89,6 +89,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
+  private var numberedItems: [HistoryItemDecorator] = []
 
   @ObservationIgnored
   private var sessionLog: [Int: HistoryItem] = [:]
@@ -190,6 +191,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       item.pin = existingHistoryItem.pin
       item.group = existingHistoryItem.group
       item.title = existingHistoryItem.title
+      item.alias = existingHistoryItem.alias
       if !item.fromMaccy {
         item.application = existingHistoryItem.application
       }
@@ -268,6 +270,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     Clipboard.shared.clear()
+    refreshVisibleItems()
     AppState.shared.popup.close()
     Task {
       AppState.shared.popup.needsResize = true
@@ -304,6 +307,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     Clipboard.shared.clear()
+    refreshVisibleItems()
     AppState.shared.popup.close()
     Task {
       AppState.shared.popup.needsResize = true
@@ -353,6 +357,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func cleanup(_ item: HistoryItemDecorator) {
+    if AppState.shared.renamingItem == item { AppState.shared.finishRenaming() }
     item.cleanupImages()
   }
 
@@ -497,16 +502,29 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       groups.append(destination)
       groups.sort { $0.name < $1.name }
     }
-    refreshGroupSelection()
+    if let destination { expandedGroup = destination }
+    refreshVisibleItems()
+    AppState.shared.navigator.select(item: item)
+    AppState.shared.popup.needsResize = true
   }
 
-  private func refreshGroupSelection() {
-    updateSearchResults()
-    let navigator = AppState.shared.navigator
-    if !items.contains(where: { $0 == navigator.leadHistoryItem }) {
-      navigator.highlightFirst()
-    }
+  func expand(_ group: HistoryGroup?) {
+    guard expandedGroup != group else { return }
+    expandedGroup = group
+    updateUnpinnedShortcuts()
     AppState.shared.popup.needsResize = true
+  }
+
+  func rename(_ item: HistoryItemDecorator, to name: String) throws {
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).removingScalarsUnsafeForTitleLayout()
+    try Storage.shared.context.transaction {
+      item.item.alias = trimmed.isEmpty || trimmed == item.item.title ? nil : trimmed
+    }
+    item.title = item.item.displayTitle
+    refreshVisibleItems()
+    if !items.contains(item) {
+      AppState.shared.navigator.highlightFirst()
+    }
   }
 
   @MainActor
@@ -533,7 +551,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func movePin(from source: IndexSet, to destination: Int) {
     guard !isFiltered else { return }
-    pinManager.move(from: source, to: destination)
+    let indexes = allPinnedItems.indices.filter { allPinnedItems[$0].item.group == nil }
+    let insertion = destination < indexes.count ? indexes[destination] : allPinnedItems.count
+    pinManager.move(from: IndexSet(source.map { indexes[$0] }), to: insertion)
+    updateUnpinnedShortcuts()
   }
 
   @MainActor
@@ -567,10 +588,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   private func updateSearchResults() {
     filteredPinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: groupFilter.apply(to: allPinnedItems))
+      from: search.search(string: searchQuery, within: allPinnedItems)
     )
     filteredUnpinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: groupFilter.apply(to: allUnpinnedItems))
+      from: search.search(string: searchQuery, within: allUnpinnedItems)
     )
 
     updateUnpinnedShortcuts()
@@ -618,26 +639,32 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func updateTitlesForSpecialSymbols() {
     for item in storedItems where item.item.imageData == nil {
-      updateTitle(item: item, title: item.item.generateTitle())
+      item.item.title = item.item.generateTitle()
+      item.title = item.item.displayTitle
     }
-  }
-
-  @MainActor
-  private func updateTitle(item: HistoryItemDecorator, title: String) {
-    item.title = title
-    item.item.title = title
+    refreshVisibleItems()
   }
 
   private func updateUnpinnedShortcuts() {
-    let shortcutItems = unpinnedItems.filter(\.isVisible)
-    for item in shortcutItems {
-      item.shortcuts = []
+    if isFiltered || groups.isEmpty {
+      visiblePins = pinnedItems
+      scrollRows = unpinnedItems.map(HistoryRow.item)
+    } else {
+      visiblePins = pinnedItems.filter { $0.item.group == nil }
+      let sections = Dictionary(grouping: items, by: { $0.item.group?.name })
+      var rows = unpinnedItems.filter { $0.item.group == nil }.map(HistoryRow.item)
+      for group in groups {
+        let members = sections[group.name] ?? []
+        rows.append(.group(group, count: members.count))
+        if group == expandedGroup { rows.append(contentsOf: members.map(HistoryRow.item)) }
+      }
+      scrollRows = rows
     }
 
-    var index = 1
-    for item in shortcutItems.prefix(9) {
-      item.shortcuts = KeyShortcut.create(character: String(index))
-      index += 1
+    for item in numberedItems where item.isUnpinned { item.shortcuts = [] }
+    numberedItems = Array(scrollRows.lazy.compactMap(\.entry).filter { $0.isUnpinned && $0.isVisible }.prefix(9))
+    for (index, item) in numberedItems.enumerated() {
+      item.shortcuts = KeyShortcut.create(character: String(index + 1))
     }
   }
 }

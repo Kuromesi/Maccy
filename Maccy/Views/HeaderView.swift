@@ -12,7 +12,7 @@ struct HeaderView: View {
   }
 
   var body: some View {
-    let headerVisible = appState.searchVisible || !appState.history.groups.isEmpty
+    let headerVisible = appState.searchVisible
     HStack(alignment: .top, spacing: 0) {
       HStack(alignment: .center, spacing: 0) {
         ListHeaderView(
@@ -22,9 +22,6 @@ struct HeaderView: View {
         .padding(.horizontal, Popup.horizontalPadding)
         .opacity(appState.searchVisible ? 1 : 0)
         .accessibilityHidden(!appState.searchVisible)
-
-        HistoryGroupFilterMenu(history: appState.history)
-          .padding(.trailing, Popup.horizontalPadding)
 
         ToolbarButton {
           controller.togglePreview()

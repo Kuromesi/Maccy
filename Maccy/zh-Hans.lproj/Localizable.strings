@@ -1,6 +1,11 @@
 "search_placeholder" = "搜索…";
-"group_filter" = "按组筛选";
-"group_all" = "全部";
+"group_section" = "分组";
+"group_recent" = "最近复制";
+"group_rename" = "重命名…";
+"group_original" = "原文";
+"group_done" = "完成";
+"group_expanded" = "已展开";
+"group_collapsed" = "已收起";
 "group_ungrouped" = "未分组";
 "group_move" = "移动到分组";
 "group_new_menu" = "新建分组…";

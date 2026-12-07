@@ -83,7 +83,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
+    if hasImage, item.alias == nil, let image = item.image {
       let size = image.pixelSize
       parts.append(
         String(
@@ -116,7 +116,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   init(_ item: HistoryItem, shortcuts: [KeyShortcut] = []) {
     self.item = item
     self.shortcuts = shortcuts
-    self.title = item.title
+    self.title = item.displayTitle
     self.applicationImage = ApplicationImageCache.shared.getImage(item: item)
 
     synchronizeItemPin()
@@ -244,11 +244,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   private func synchronizeItemTitle() {
     _ = withObservationTracking {
-      item.title
+      item.displayTitle
     } onChange: { [weak self] in
       DispatchQueue.main.async {
         guard let self else { return }
-        self.title = self.item.title
+        self.title = self.item.displayTitle
         self.synchronizeItemTitle()
       }
     }

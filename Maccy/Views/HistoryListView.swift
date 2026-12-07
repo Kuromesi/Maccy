@@ -14,13 +14,7 @@ struct HistoryListView: View {
   @Default(.showFooter) private var showFooter
 
   private var pinnedItems: [HistoryItemDecorator] {
-    appState.history.pinnedItems
-  }
-  private var unpinnedItems: [HistoryItemDecorator] {
-    appState.history.unpinnedItems
-  }
-  private var showPinsSeparator: Bool {
-    pinsVisible && !unpinnedItems.isEmpty
+    appState.history.visiblePins
   }
 
   private var pinsVisible: Bool {
@@ -68,7 +62,9 @@ struct HistoryListView: View {
   var body: some View {
     let topPinsVisible = pinTo == .top && pinsVisible
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
-    let historyEmpty = unpinnedItems.isEmpty
+    let rows = appState.history.scrollRows
+    let historyEmpty = rows.isEmpty
+    let hasGroups = !appState.history.isFiltered && !appState.history.groups.isEmpty
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
@@ -100,8 +96,19 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
-          HistoryItemView(item: item, previous: previous, next: next, index: index)
+        MultipleSelectionListView(items: rows) { previous, row, next, index in
+          VStack(alignment: .leading, spacing: 0) {
+            switch row {
+            case .item(let item):
+              if hasGroups && index == 0 { sectionLabel("group_recent") }
+              HistoryItemView(item: item, previous: previous?.entry, next: next?.entry, index: index)
+                .padding(.leading, hasGroups && item.item.group != nil ? 18 : 0)
+            case .group(let group, let count):
+              if group == appState.history.groups.first { sectionLabel("group_section") }
+              HistoryGroupRow(group: group, count: count)
+            }
+          }
+          .id(row.id)
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
@@ -120,7 +127,7 @@ struct HistoryListView: View {
           if scenePhase == .active {
             searchFocused = true
             appState.navigator.isKeyboardNavigating = true
-            appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
+            appState.navigator.selectInitialRow()
             appState.preview.enableAutoOpen()
             appState.preview.resetAutoOpenSuppression()
             appState.preview.startAutoOpen()
@@ -162,5 +169,13 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+
+  private func sectionLabel(_ title: LocalizedStringKey) -> some View {
+    Text(title)
+      .font(.caption.weight(.medium))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 3)
   }
 }

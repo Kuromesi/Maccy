@@ -42,6 +42,36 @@ struct HistoryItemView: View {
   }
 
   var body: some View {
+    if appState.renamingItem == item {
+      HistoryItemRenameView(item: item)
+    } else {
+      HStack(spacing: 0) {
+        copyButton
+        if item.item.group != nil && item.isSelected {
+          Button {
+            appState.startRenaming(item)
+          } label: {
+            Image(systemName: "pencil")
+              .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+          }
+          .buttonStyle(.plain)
+          .help(Text("group_rename"))
+          .accessibilityLabel(Text("group_rename"))
+          .accessibilityIdentifier("history-item-rename")
+        }
+      }
+      .disabled(appState.renamingItem != nil)
+      .contextMenu {
+        if item.item.group != nil {
+          Button("group_rename") { appState.startRenaming(item) }
+          Divider()
+        }
+        MoveToHistoryGroupMenu(item: item)
+      }
+    }
+  }
+
+  private var copyButton: some View {
     ListItemView(
       id: item.id,
       selectionId: item.id,
@@ -53,15 +83,18 @@ struct HistoryItemView: View {
       isSelected: item.isSelected,
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
+      showTitleWithImage: item.item.alias != nil,
       accessibilityLabel: item.accessibilityLabel
     ) {
-      Text(verbatim: item.title)
+      HStack(spacing: 6) {
+        Text(verbatim: item.title).layoutPriority(1)
+        if item.item.alias != nil, !item.hasImage {
+          Text(verbatim: item.text.shortened(to: 100)).font(.caption).opacity(0.7)
+        }
+      }
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
-    .contextMenu {
-      MoveToHistoryGroupMenu(item: item)
-    }
     .onAppear {
       item.ensureThumbnailImage()
     }
@@ -70,6 +103,63 @@ struct HistoryItemView: View {
     }
     .accessibilityAction(named: Text("history_item_delete_action")) {
       appState.history.delete(item)
+    }
+  }
+}
+
+private struct HistoryItemRenameView: View {
+  @Environment(AppState.self) private var appState
+  @FocusState private var focused: Bool
+  @State private var name: String
+  let item: HistoryItemDecorator
+
+  init(item: HistoryItemDecorator) {
+    self.item = item
+    _name = State(initialValue: item.title)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      LabeledContent {
+        TextField("", text: $name)
+          .focused($focused)
+          .accessibilityLabel(Text("Alias", tableName: "PinsSettings"))
+          .accessibilityIdentifier("history-item-title")
+          .onSubmit(save)
+      } label: {
+        Text("Alias", tableName: "PinsSettings")
+      }
+      HStack(alignment: .top) {
+        Text("group_original").foregroundStyle(.secondary)
+        if let image = item.thumbnailImage {
+          Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 60, maxHeight: 32)
+        } else {
+          Text(verbatim: item.text.shortened(to: 200)).lineLimit(2).truncationMode(.tail)
+            .accessibilityIdentifier("history-item-original")
+        }
+      }
+      HStack {
+        Spacer()
+        Button("clear_alert_cancel", action: appState.finishRenaming)
+        Button("group_done", action: save)
+          .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("history-item-save")
+      }
+    }
+    .controlSize(.small)
+    .padding(8)
+    .background(.regularMaterial, in: .rect(cornerRadius: Popup.cornerRadius))
+    .onExitCommand(perform: appState.finishRenaming)
+    .task { focused = true }
+    .excludeFromWindowMovableByBackground()
+  }
+
+  private func save() {
+    do {
+      try appState.history.rename(item, to: name)
+      appState.finishRenaming()
+    } catch {
+      NSApp.presentError(error)
     }
   }
 }

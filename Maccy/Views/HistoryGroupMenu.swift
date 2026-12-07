@@ -1,32 +1,54 @@
 import SwiftUI
 
-struct HistoryGroupFilterMenu: View {
-  @Bindable var history: History
+struct HistoryGroupRow: View {
+  @Environment(AppState.self) private var appState
+  @State private var hoverPending = false
+  let group: HistoryGroup
+  let count: Int
 
   var body: some View {
-    Menu {
-      Picker("group_filter", selection: $history.groupFilter) {
-        Text("group_all").tag(HistoryGroupFilter.all)
-        Text("group_ungrouped").tag(HistoryGroupFilter.ungrouped)
-        Divider()
-        ForEach(history.groups) { group in
-          Text(verbatim: group.name).tag(HistoryGroupFilter.named(group.name))
-        }
-      }
-      .pickerStyle(.inline)
-      .labelsHidden()
+    let expanded = appState.history.expandedGroup == group
+    let selected = appState.navigator.selectedGroup == group
+    Button {
+      hoverPending = false
+      appState.navigator.selectGroup(group)
+      appState.history.expand(expanded ? nil : group)
     } label: {
-      Label {
-        Text(verbatim: history.groupFilter.title).lineLimit(1)
-      } icon: {
-        Image(systemName: "folder")
+      HStack(spacing: 6) {
+        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+          .font(.caption2.weight(.semibold)).frame(width: 10)
+        Image(systemName: expanded ? "folder.fill" : "folder")
+        Text(verbatim: group.name).lineLimit(1)
+        Spacer()
+        Text(count.formatted()).font(.caption).monospacedDigit()
       }
+      .padding(.horizontal, 9)
+      .frame(maxWidth: .infinity, minHeight: Popup.itemHeight, alignment: .leading)
+      .contentShape(Rectangle())
     }
-    .menuStyle(.borderlessButton)
-    .frame(maxWidth: 110)
-    .help(Text("group_filter"))
-    .accessibilityIdentifier("history-group-filter")
+    .buttonStyle(.plain)
+    .foregroundStyle(selected ? Color.white : .primary)
+    .background(selected ? Color.accentColor.opacity(0.8) : .clear, in: .rect(cornerRadius: Popup.cornerRadius))
+    .accessibilityLabel(Text(verbatim: group.name))
+    .accessibilityValue(expanded ? Text("group_expanded") : Text("group_collapsed"))
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityIdentifier("history-group-row")
+    .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
+    .onMouseMove {
+      guard !appState.editingText, !appState.navigator.isDragAndDropInProgress else { return }
+      if appState.navigator.selectedGroup != group { appState.navigator.selectGroup(group) }
+      hoverPending = !expanded
+    }
+    .onHover { if !$0 { hoverPending = false } }
+    .onChange(of: appState.navigator.isKeyboardNavigating) { if appState.navigator.isKeyboardNavigating { hoverPending = false } }
+    .task(id: hoverPending) {
+      guard hoverPending else { return }
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled, !appState.editingText, appState.navigator.selectedGroup == group,
+            NSApp.currentEvent?.type != .scrollWheel else { return }
+      appState.history.expand(group)
+    }
   }
 }
 

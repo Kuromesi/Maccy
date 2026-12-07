@@ -128,7 +128,7 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
-  func testMoveToGroupAndFilter() async throws {
+  func testInlineGroupAndRename() async throws {
     continueAfterFailure = false
     let runningApp = try XCTUnwrap(NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.kuromesi.MaccyPersonal"
@@ -147,22 +147,42 @@ class MaccyUITests: XCTestCase {
     name.typeText("Work")
     app.buttons["history-group-save"].click()
 
-    let filter = app.descendants(matching: .any).matching(identifier: "history-group-filter").firstMatch
-    filter.click()
-    app.menuItems["Work"].firstMatch.click()
-    assertExists(items[copy2])
-    assertNotExists(items[copy1])
+    let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+    assertExists(folder)
+    assertExists(entry)
+    folder.click()
+    assertNotExists(entry)
+    hover(items[copy1])
+    hover(folder)
+    assertExists(entry)
+    hover(entry)
+    app.buttons["history-item-rename"].click()
+    let title = app.textFields["history-item-title"]
+    assertExists(title)
+    XCTAssertEqual(title.value as? String, copy2)
+    title.typeKey("a", modifierFlags: .command)
+    title.typeText("Saved command")
+    title.typeKey(.return, modifierFlags: [])
+    let renamed = items["Saved command"]
+    assertExists(renamed)
+
+    renamed.rightClick()
+    app.menuItems["Rename…"].firstMatch.click()
+    title.typeKey("a", modifierFlags: .command)
+    title.typeText("Discard me")
+    title.typeKey(.escape, modifierFlags: [])
+    assertExists(renamed)
+    app.typeKey(.leftArrow, modifierFlags: [])
+    assertNotExists(renamed)
+    app.typeKey(.rightArrow, modifierFlags: [])
+    assertExists(renamed)
+    app.typeKey(.leftArrow, modifierFlags: [])
+
     search(String(copy2.prefix(8)))
+    assertExists(renamed)
+    assertNotExists(items[copy1])
     app.typeKey("1", modifierFlags: [.command])
     assertPasteboardStringEquals(copy2)
-    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
-    filter.click()
-    app.menuItems["Ungrouped"].firstMatch.click()
-    assertExists(items[copy1])
-    assertNotExists(items[copy2])
-    filter.click()
-    app.menuItems["All"].firstMatch.click()
-    assertExists(items[copy2])
   }
 
   func testCopyWithClick() {

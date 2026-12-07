@@ -12,7 +12,7 @@ struct KeyHandlingView<Content: View>: View {
   var body: some View {
     content()
       .onKeyPress { _ in
-        guard !appState.isEditingItem else { return .ignored }
+        guard !appState.editingText else { return .ignored }
 
         // Unfortunately, key presses don't allow access to
         // key code and don't properly work with multiple inputs,
@@ -151,6 +151,21 @@ struct KeyHandlingView<Content: View>: View {
           return .handled
         case .selectCurrentItem:
           appState.select(flags: .currentModifierFlags)
+          return .handled
+        case .expandGroup:
+          guard let group = appState.navigator.selectedGroup else { return .ignored }
+          appState.history.expand(group)
+          return .handled
+        case .collapseGroup:
+          guard !appState.history.isFiltered, let group = appState.history.expandedGroup,
+                appState.navigator.selectedGroup == group || appState.navigator.leadHistoryItem?.item.group == group
+          else { return .ignored }
+          appState.history.expand(nil)
+          appState.navigator.select(id: group.rowID)
+          return .handled
+        case .renameItem:
+          guard let item = appState.navigator.leadHistoryItem, item.item.group != nil else { return .ignored }
+          appState.startRenaming(item)
           return .handled
         case .close:
           appState.popup.close()

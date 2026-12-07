@@ -81,6 +81,8 @@ class HistoryItem {
   var pin: String?
   var group: HistoryGroup?
   var title = ""
+  var alias: String?
+  var displayTitle: String { alias ?? title }
 
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []

@@ -4,30 +4,26 @@ import SwiftData
 @Model
 final class HistoryGroup {
   @Attribute(.unique) var name: String
+  @Transient var rowID = UUID()
 
   init(name: String) {
     self.name = name
   }
 }
 
-enum HistoryGroupFilter: Hashable {
-  case all
-  case ungrouped
-  case named(String)
+enum HistoryRow: Identifiable, Equatable {
+  case item(HistoryItemDecorator)
+  case group(HistoryGroup, count: Int)
 
-  var title: String {
+  var id: UUID {
     switch self {
-    case .all: String(localized: "group_all")
-    case .ungrouped: String(localized: "group_ungrouped")
-    case .named(let name): name
+    case .item(let item): item.id
+    case .group(let group, _): group.rowID
     }
   }
 
-  func apply(to items: [HistoryItemDecorator]) -> [HistoryItemDecorator] {
-    switch self {
-    case .all: items
-    case .ungrouped: items.filter { $0.item.group == nil }
-    case .named(let name): items.filter { $0.item.group?.name == name }
-    }
+  var entry: HistoryItemDecorator? {
+    if case .item(let item) = self { return item }
+    return nil
   }
 }
