@@ -112,6 +112,64 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
       ContentView()
     }
+    #if DEBUG
+    let stressFixture = CommandLine.arguments.contains("folder-stress-fixture")
+    if CommandLine.arguments.contains("folder-pointer-fixture") || stressFixture {
+      Task { @MainActor in
+        let state = AppState.shared
+        Defaults[.ignoreEvents] = true
+        Defaults[.popupPosition] = .center
+        Defaults[.previewDelay] = 250
+        Defaults[.openPreviewAutomatically] = true
+        Defaults[.pinTo] = .top
+        Defaults[.showFooter] = stressFixture
+        Defaults[.windowSize] = NSSize(width: 365, height: 360)
+        state.preview.contentWidth = 365
+        state.preview.slideoutWidth = 230
+        try await state.history.load()
+        @MainActor func entry(_ value: String) throws -> HistoryItemDecorator {
+          let item = HistoryItem()
+          item.contents = [HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(value.utf8))]
+          item.title = value
+          try state.history.insertIntoStorage(item)
+          return state.history.add(item)
+        }
+        let pin = try entry("Pinned example")
+        state.history.togglePin(pin)
+        let member = try entry("git status --short")
+        let commandGroup = stressFixture ? "01 Commands" : "Commands"
+        try state.history.move(member, toGroupNamed: commandGroup)
+        try state.history.rename(member, to: "Working tree")
+        if stressFixture {
+          let longName = "02 用于检查窄窗口能否完整显示的超长文件夹名称 · 测试资料、终端命令、日志片段与跨项目开发文档"
+          let longText = String(repeating: "docker compose logs --tail=50 api\n", count: 24)
+          try state.history.move(entry(longText), toGroupNamed: longName)
+          let vacant = try entry("Former member of an empty folder")
+          try state.history.move(vacant, toGroupNamed: "03 Empty folder")
+          try state.history.move(vacant, toGroupNamed: nil)
+          let image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!
+          let screenshot = HistoryItem(contents: [
+            HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation!)
+          ])
+          try state.history.move(state.history.add(screenshot), toGroupNamed: commandGroup)
+          let file = HistoryItem(contents: [
+            HistoryItemContent(type: NSPasteboard.PasteboardType.fileURL.rawValue,
+                               value: Data("file:///tmp/group-preview-example.txt".utf8))
+          ])
+          try state.history.move(state.history.add(file), toGroupNamed: commandGroup)
+          for index in 4...12 {
+            try state.history.move(entry("Example for group \(index)"), toGroupNamed: String(format: "%02d Samples", index))
+          }
+          for index in 1...40 {
+            _ = try entry("Copy \(index) · Synthetic terminal output")
+          }
+        }
+        _ = try entry("Recent example")
+        state.history.expand(nil)
+        panel.open(height: 260, at: .center)
+      }
+    }
+    #endif
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

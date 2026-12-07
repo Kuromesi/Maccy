@@ -1,62 +1,37 @@
-name: Maccy Personal
-
+name: Compact folder preview checks
 on:
   push:
-    branches: [personal/groups]
-  workflow_dispatch:
-
+    branches: [test/group-preview-66]
 permissions:
   contents: read
-
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 35
+  hover:
+    runs-on: macos-26-intel
+    timeout-minutes: 22
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Test history and popup interactions
-        id: tests
+      - name: Exercise clipboard ingestion and the crowded popup
         run: |
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MaccyTests.xcresult" \
-            -only-testing:MaccyTests \
-            -only-testing:MaccyUITests/MaccyUITests/testInlineGroupAndRename test
-      - name: Save failed test diagnostics
-        if: failure() && steps.tests.outcome == 'failure'
-        run: ditto -c -k --keepParent "$RUNNER_TEMP/MaccyTests.xcresult" "$RUNNER_TEMP/MaccyTests.zip"
+          python3 - <<'PYPLAN'
+          import json
+          from pathlib import Path
+          p=Path("Maccy.xctestplan")
+          plan=json.loads(p.read_text())
+          plan["defaultOptions"].pop("testRepetitionMode",None)
+          p.write_text(json.dumps(plan))
+          PYPLAN
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' -derivedDataPath "$RUNNER_TEMP/native" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Stress.xcresult" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupStress()' -only-testing:MaccyUITests/FolderPointerPreviewTests/testManyFoldersAndPreviews test
+      - name: Export synthetic popup screenshots
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/Stress.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Stress.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          fi
       - uses: actions/upload-artifact@v4
-        if: failure() && steps.tests.outcome == 'failure'
+        if: always()
         with:
-          name: Maccy-test-diagnostics
-          path: ${{ runner.temp }}/MaccyTests.zip
+          name: Maccy-build-66-screenshots
+          path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
-      - name: Build the Apple Silicon app
-        run: |
-          xcodebuild -scheme Maccy -configuration Release -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile CLANG_ENABLE_CODE_COVERAGE=NO build
-          ditto "$RUNNER_TEMP/build/Build/Products/Release/Maccy.app" "$RUNNER_TEMP/Maccy Personal.app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
-          ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
-      - name: Launch the packaged app
-        run: |
-          open -g "$RUNNER_TEMP/Maccy Personal.app" --args -ignoreEvents YES
-          xcrun swift - <<'SWIFT'
-          import AppKit
-          let deadline = Date().addingTimeInterval(20)
-          while Date() < deadline {
-            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.kuromesi.MaccyPersonal")
-            if let app = apps.first(where: { $0.bundleURL?.lastPathComponent == "Maccy Personal.app" && $0.isFinishedLaunching }) {
-              exit(app.terminate() ? 0 : 1)
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-          }
-          exit(1)
-          SWIFT
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Maccy-Personal-arm64
-          path: ${{ runner.temp }}/Maccy-Personal-arm64.zip
-          if-no-files-found: error

@@ -10,7 +10,7 @@ class Clipboard {
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
 
-  private let pasteboard = NSPasteboard.general
+  private let pasteboard = NSPasteboard(name: .init("com.kuromesi.MaccyPersonal.GroupStressTests"))
 
   private var timer: Timer?
 

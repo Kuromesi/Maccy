@@ -139,6 +139,93 @@ extension SharedStateTests {
       try assertStorageCounts(items: 3, contents: 3)
     }
 
+    @Test("Many folder groups and copies through the pasteboard")
+    func groupStress() throws {
+      let board = NSPasteboard(name: .init("com.kuromesi.MaccyPersonal.GroupStressTests"))
+      let clipboard = Clipboard.shared
+      let savedIgnore = Defaults[.ignoreEvents]
+      let savedIgnoreApps = Defaults[.ignoreAllAppsExceptListed]
+      let savedApps = Defaults[.ignoredApps]
+      let savedTypes = Defaults[.enabledPasteboardTypes]
+      Defaults[.size] = 200
+      Defaults[.pinTo] = .top
+      Defaults[.ignoreEvents] = false
+      Defaults[.ignoreAllAppsExceptListed] = false
+      Defaults[.ignoredApps] = []
+      Defaults[.enabledPasteboardTypes] = Set(StorageType.all.types)
+      clipboard.clearHooks()
+      clipboard.onNewCopy { [history] in history.add($0) }
+      defer {
+        clipboard.clearHooks()
+        Defaults[.ignoreEvents] = savedIgnore
+        Defaults[.ignoreAllAppsExceptListed] = savedIgnoreApps
+        Defaults[.ignoredApps] = savedApps
+        Defaults[.enabledPasteboardTypes] = savedTypes
+      }
+
+      @MainActor func copy(_ type: NSPasteboard.PasteboardType, data: Data) {
+        board.declareTypes([type], owner: nil)
+        #expect(board.setData(data, forType: type))
+        clipboard.checkForChangesInPasteboard()
+      }
+
+      for index in 1...12 {
+        let raw = "Command \(index)"
+        copy(.string, data: Data(raw.utf8))
+        let item = try #require(history.unpinnedItems.first { $0.item.text == raw })
+        try history.move(item, toGroupNamed: String(format: "Folder %02d", index))
+      }
+
+      let commands = try #require(history.groups.first { $0.name == "Folder 01" })
+      let command = try #require(history.unpinnedItems.first { $0.item.text == "Command 1" })
+      try history.rename(command, to: "Command alias")
+
+      let symbol = try #require(NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil))
+      let tiff = try #require(symbol.tiffRepresentation)
+      copy(.tiff, data: tiff)
+      let image = try #require(history.unpinnedItems.first { $0.item.hasImageRepresentation })
+      try history.move(image, toGroupNamed: commands.name)
+      copy(.fileURL, data: Data("file:///tmp/group-preview-qa.txt".utf8))
+      let file = try #require(history.unpinnedItems.first { !$0.item.fileURLs.isEmpty })
+      try history.move(file, toGroupNamed: commands.name)
+
+      let longCopy = String(repeating: "A long clipboard example line.\n", count: 40)
+      copy(.string, data: Data(longCopy.utf8))
+      let pin = try #require(history.unpinnedItems.first { $0.item.text == longCopy })
+      history.togglePin(pin)
+
+      for index in 1...80 {
+        copy(.string, data: Data("Recent example \(index)".utf8))
+      }
+      #expect(history.groups.count == 12)
+      #expect(history.visiblePins == [pin])
+      #expect(history.navigationRows.first == .item(pin))
+      #expect(history.scrollRows.first == .group(commands, count: 3))
+      #expect(history.unpinnedItems.filter { $0.item.group == nil }.count == 80)
+      let latest = try #require(history.firstRecentItem)
+      #expect(latest.item.text == "Recent example 80")
+      #expect(latest.shortcuts.first?.key == KeyShortcut.create(character: "1").first?.key)
+      let summary = HistoryGroupSummary(group: commands, items: history.items)
+      #expect(summary.textCount == 1 && summary.fileCount == 1 && summary.imageCount == 1)
+
+      copy(.string, data: Data("Command 1".utf8))
+      let copiedAgain = try #require(history.unpinnedItems.first { $0.item.text == "Command 1" })
+      #expect(copiedAgain.title == "Command alias")
+      #expect(copiedAgain.item.group == commands)
+      #expect(copiedAgain.item.numberOfCopies == 2)
+      #expect(history.unpinnedItems.filter { $0.item.text == "Command 1" }.count == 1)
+
+      for index in 81...205 {
+        copy(.string, data: Data("Recent example \(index)".utf8))
+      }
+      let groupedAfterLimit = history.unpinnedItems.filter { $0.item.group != nil }.count
+      #expect(groupedAfterLimit == 14)
+      #expect(history.unpinnedItems.filter { $0.item.group == nil }.count == 200)
+      #expect(history.groups.count == 12)
+      #expect(history.visiblePins == [pin])
+      print("QA retention: limit=200, unpinned=\(history.unpinnedItems.count), groups=\(history.groups.count), groupMembersBefore=14, groupMembersAfter=\(groupedAfterLimit)")
+    }
+
     @Test("Adding persisted duplicate")
     func addingPersistedDuplicate() throws {
       let first = historyItem("foo")

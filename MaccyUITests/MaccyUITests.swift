@@ -925,3 +925,117 @@ class MaccyUITests: XCTestCase {
 }
 // swiftlint:enable type_body_length
 // swiftlint:enable file_length
+
+
+@MainActor
+final class FolderPointerPreviewTests: XCTestCase {
+  func testFolderAndOriginalUnderThePointer() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["enable-testing", "folder-pointer-fixture"]
+    app.launch()
+    let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
+    let rows = app.buttons.matching(identifier: "copy-history-item")
+    let recent = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent example")).firstMatch
+    let pin = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Pinned example")).firstMatch
+    let member = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Working tree")).firstMatch
+    guard folder.waitForExistence(timeout: 8), recent.exists, pin.exists else {
+      XCTFail("Fixture rows are missing: " + app.debugDescription)
+      return
+    }
+    guard !folder.frame.isEmpty, folder.frame.midY.isFinite else {
+      XCTFail("Folder is outside the window: " + app.debugDescription)
+      return
+    }
+    XCTAssertLessThan(pin.frame.midY, folder.frame.midY)
+    XCTAssertLessThan(folder.frame.midY, recent.frame.midY)
+    XCTAssertFalse(member.exists)
+    @MainActor func hover(_ row: XCUIElement) {
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+    }
+    hover(folder)
+    let groupPreview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
+    guard groupPreview.waitForExistence(timeout: 5), member.waitForExistence(timeout: 5) else {
+      XCTFail("Folder hover did not show the summary and member: " + app.debugDescription)
+      return
+    }
+    XCTAssertLessThan(groupPreview.frame.midX, folder.frame.midX)
+    hover(member)
+    XCTAssertFalse(groupPreview.waitForExistence(timeout: 1))
+    XCTAssertTrue(app.staticTexts["git status --short"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(member.exists)
+    app.terminate()
+  }
+
+  func testManyFoldersAndPreviews() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["enable-testing", "folder-stress-fixture"]
+    app.launch()
+    let folders = app.buttons.matching(identifier: "history-group-row")
+    let first = folders.matching(NSPredicate(format: "label == %@", "01 Commands")).firstMatch
+    let second = folders.matching(NSPredicate(format: "label BEGINSWITH %@", "02 用于检查")).firstMatch
+    let empty = folders.matching(NSPredicate(format: "label == %@", "03 Empty folder")).firstMatch
+    let section = app.buttons["history-group-section"]
+    let rows = app.buttons.matching(identifier: "copy-history-item")
+    let member = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Working tree")).firstMatch
+    let recent = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent example")).firstMatch
+    let pin = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Pinned example")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertLessThan(pin.frame.midY, section.frame.midY)
+    XCTAssertLessThan(section.frame.midY, first.frame.midY)
+    XCTAssertFalse(member.exists)
+    let scroll = app.scrollViews.matching(identifier: "history-scroll-view").firstMatch
+    XCTAssertTrue(scroll.exists, app.debugDescription)
+    XCTAssertTrue(recent.exists, app.debugDescription)
+    @MainActor func recentIsVisible() -> Bool {
+      let viewport = scroll.frame.insetBy(dx: 0, dy: -1)
+      return recent.frame.height > 0 && viewport.minY <= recent.frame.minY && viewport.maxY >= recent.frame.maxY
+    }
+    XCTAssertTrue(recentIsVisible(), "The newest entry must fit inside the scroll viewport")
+
+    @MainActor func hover(_ row: XCUIElement) {
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
+      row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+    }
+    @MainActor func capture(_ name: String) {
+      let image = XCTAttachment(screenshot: app.screenshot())
+      image.name = name
+      image.lifetime = .keepAlways
+      add(image)
+    }
+
+    hover(first)
+    let summary = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
+    XCTAssertTrue(summary.waitForExistence(timeout: 5))
+    XCTAssertTrue(member.waitForExistence(timeout: 5))
+    XCTAssertLessThan(summary.frame.midX, first.frame.midX)
+    XCTAssertTrue(app.staticTexts["Images"].exists && app.staticTexts["Files"].exists)
+    XCTAssertTrue(recentIsVisible(), "An expanded folder must leave the newest entry in view")
+    capture("01-folder-overview")
+    hover(member)
+    XCTAssertTrue(app.staticTexts["git status --short"].waitForExistence(timeout: 5))
+    XCTAssertFalse(summary.exists)
+    capture("02-entry-original")
+
+    hover(second)
+    XCTAssertTrue(summary.waitForExistence(timeout: 5))
+    XCTAssertEqual(summary.label, "02 用于检查窄窗口能否完整显示的超长文件夹名称 · 测试资料、终端命令、日志片段与跨项目开发文档")
+    XCTAssertGreaterThan(summary.frame.height, 45, "A long name should occupy more than two lines")
+    XCTAssertFalse(member.exists)
+    capture("03-long-folder-name")
+    hover(empty)
+    XCTAssertTrue(app.staticTexts["Right-click a clipboard entry and choose Move to Group to add it here."].waitForExistence(timeout: 5))
+    capture("04-empty-folder")
+
+    section.click()
+    XCTAssertFalse(first.exists)
+    XCTAssertTrue(recent.waitForExistence(timeout: 5))
+    XCTAssertLessThan(section.frame.midY, recent.frame.midY)
+    capture("05-folders-collapsed")
+    section.click()
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    app.terminate()
+  }
+}
