@@ -1,127 +1,180 @@
 import AppKit
+import Vision
 import XCTest
 
 @MainActor
-final class InteractionComparison: XCTestCase {
-  private let latest = "Latest recent example"
-  private let second = "Second recent example"
-  private let rawCommand = "git status --short"
-  private let board = NSPasteboard(name: .init("org.maccy.InteractionComparison"))
+final class GroupSearchQA: XCTestCase {
+  private let groupName = "Terminal Helpers"
+  private let alias = "Git report"
+  private let pinnedAlias = "Pinned note"
+  private let pinnedOriginal = "Copper relay"
+  private let rawMatch = "meadow"
+  private let moveExample = "Clip for existing destination"
+  private let createExample = "Clip for new destination"
 
-  func testRecentSelectionAndCopy() {
-    continueAfterFailure = false
+  func testSearchShowsMatchingContextInsideTheHistoryRow() throws {
     let app = launch()
-    let firstRow = item(latest, in: app)
-    XCTAssertTrue(app.staticTexts[latest].waitForExistence(timeout: 8), app.debugDescription)
-    XCTAssertLessThan(item("Pinned example", in: app).frame.minY, firstRow.frame.minY)
-    capture("01-open", app)
+    let pin = row(pinnedAlias, in: app)
+    XCTAssertTrue(pin.waitForExistence(timeout: 8), app.debugDescription)
+    let pinText = try displayedText(in: pin)
+    XCTAssertTrue(pinText.localizedCaseInsensitiveContains(pinnedAlias), pinText)
+    XCTAssertFalse(pinText.localizedCaseInsensitiveContains(pinnedOriginal), pinText)
+    capture("01-pinned-alias-only", app)
 
-    app.typeKey(.downArrow, modifierFlags: [])
-    XCTAssertTrue(app.staticTexts[second].waitForExistence(timeout: 5), app.debugDescription)
-    app.typeKey(.return, modifierFlags: [])
-    assertCopied(second)
-    XCTAssertFalse(firstRow.exists)
+    search(rawMatch, in: app)
+    let result = row(alias, in: app)
+    assertContext(rawMatch, in: result)
+    let rawContextText = try displayedText(in: result)
+    XCTAssertTrue(rawContextText.localizedCaseInsensitiveContains(rawMatch), rawContextText)
+    capture("02-search-original-in-row", app)
 
-    app.terminate()
-    app.launch()
-    XCTAssertTrue(firstRow.waitForExistence(timeout: 8))
-    app.typeKey("1", modifierFlags: [.command])
-    assertCopied(latest)
-    XCTAssertFalse(firstRow.exists)
+    search(groupName, in: app)
+    assertContext(groupName, in: result)
+    let groupContextText = try displayedText(in: result)
+    XCTAssertTrue(groupContextText.localizedCaseInsensitiveContains(groupName), groupContextText)
+    capture("03-search-destination-in-row", app)
     app.terminate()
   }
 
-  func testPreviewAndAlias() {
-    continueAfterFailure = false
+  func testKeyboardRenameCancelsWithEscapeAndSavesWithReturn() {
     let app = launch()
-    XCTAssertTrue(app.staticTexts[latest].waitForExistence(timeout: 8))
-    let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
-    let usesFolders = folder.exists
-    let command = item(rawCommand, in: app)
-    if usesFolders {
-      hover(folder)
-      let preview = app.descendants(matching: .any).matching(identifier: "group-preview-name").firstMatch
-      XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
-      XCTAssertTrue(command.waitForExistence(timeout: 5))
-      capture("02-folder-preview", app)
-    }
-    hover(command)
-    XCTAssertTrue(app.staticTexts[rawCommand].waitForExistence(timeout: 5), app.debugDescription)
-    capture("03-item-preview", app)
-    if !usesFolders {
-      search(rawCommand, in: app)
-      let results = app.buttons.matching(identifier: "copy-history-item")
-      let onlyCommand = XCTNSPredicateExpectation(
-        predicate: NSPredicate(format: "count == 1"), object: results
-      )
-      XCTAssertEqual(XCTWaiter.wait(for: [onlyCommand], timeout: 5), .completed)
-    }
-    let rename = app.buttons["history-item-rename"]
-    let editor = rename.exists ? rename : app.buttons["edit-item"]
-    XCTAssertTrue(editor.exists)
-    editor.click()
-    let title = app.textFields.matching(
-      NSPredicate(format: "label == %@ OR identifier == %@", "Title", "history-item-title")
-    ).firstMatch
-    XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
-    XCTAssertEqual(title.value as? String, rawCommand)
-    capture("04-edit-title", app)
+    search(groupName, in: app)
+    let oldRow = row(alias, in: app)
+    XCTAssertTrue(oldRow.waitForExistence(timeout: 6), app.debugDescription)
+    let editButton = app.buttons["edit-item"]
+    XCTAssertTrue(editButton.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(editButton.isEnabled)
 
-    app.typeKey("a", modifierFlags: [.command])
-    app.typeText("Working tree")
+    let title = app.textFields["history-item-title"]
+    app.typeKey(.F2, modifierFlags: [])
+    XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertEqual(title.value as? String, alias)
+    XCTAssertTrue(editButton.exists)
+    XCTAssertFalse(editButton.isEnabled)
+    capture("04-f2-only-inline-editor", app)
+
+    replaceText(with: "Discarded edit", using: app)
+    XCTAssertEqual(title.value as? String, "Discarded edit")
+    app.typeKey(.escape, modifierFlags: [])
+    assertDismissed(title)
+    XCTAssertTrue(oldRow.waitForExistence(timeout: 5))
+    XCTAssertTrue(editButton.isEnabled)
+
+    app.typeKey(.F2, modifierFlags: [])
+    XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(editButton.isEnabled)
+    replaceText(with: "Current git report", using: app)
+    XCTAssertEqual(title.value as? String, "Current git report")
     app.typeKey(.return, modifierFlags: [])
-    let editorClosed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
-    XCTAssertEqual(XCTWaiter.wait(for: [editorClosed], timeout: 5), .completed)
-    if !usesFolders {
-      search("Working tree", in: app)
-    }
-    let renamed = item("Working tree", in: app)
-    XCTAssertTrue(renamed.waitForExistence(timeout: 8), app.debugDescription)
-    XCTAssertTrue(app.staticTexts[rawCommand].waitForExistence(timeout: 5), app.debugDescription)
-    capture("05-renamed-preview", app)
-    renamed.click()
-    assertCopied(rawCommand)
+    assertDismissed(title)
+    XCTAssertTrue(row("Current git report", in: app).waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(editButton.isEnabled)
+    capture("05-return-saves-title", app)
+    app.terminate()
+  }
+
+  func testGroupFormCanMoveToExistingOrCreateNew() {
+    let app = launch()
+    search(moveExample, in: app)
+    var editor = openGroupForm(for: row(moveExample, in: app), in: app)
+    XCTAssertFalse(editor.save.isEnabled)
+    editor.name.typeText(groupName)
+    assertButtonLabel("Move to Existing Group", on: editor.save)
+    capture("06-existing-destination", app)
+    editor.save.click()
+    assertDismissed(editor.name)
+    search(groupName, in: app)
+    XCTAssertTrue(row(moveExample, in: app).waitForExistence(timeout: 5), app.debugDescription)
+
+    search(createExample, in: app)
+    editor = openGroupForm(for: row(createExample, in: app), in: app)
+    let newGroup = "Release Care"
+    editor.name.typeText(newGroup)
+    assertButtonLabel("Create and Move", on: editor.save)
+    capture("07-create-destination", app)
+    editor.save.click()
+    assertDismissed(editor.name)
+    search(newGroup, in: app)
+    XCTAssertTrue(row(createExample, in: app).waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(row(moveExample, in: app).exists)
     app.terminate()
   }
 
   private func launch() -> XCUIApplication {
+    continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["enable-testing", "interaction-comparison"]
+    app.launchArguments = ["enable-testing", "interaction-comparison", "-AppleLanguages", "(en)"]
     app.launch()
+    XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
     return app
   }
 
-  private func item(_ title: String, in app: XCUIApplication) -> XCUIElement {
+  private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
     app.buttons.matching(identifier: "copy-history-item")
-      .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, "\(title), ")).firstMatch
-  }
-
-  private func hover(_ item: XCUIElement) {
-    XCTAssertTrue(item.exists)
-    item.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).hover()
-    item.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+      .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
   }
 
   private func search(_ text: String, in app: XCUIApplication) {
     let field = app.textFields.firstMatch
-    XCTAssertTrue(field.exists)
+    XCTAssertTrue(field.exists, app.debugDescription)
     field.click()
-    field.typeKey("a", modifierFlags: [.command])
-    field.typeText(text)
+    replaceText(with: text, using: field)
   }
 
-  private func assertCopied(_ expected: String) {
-    let predicate = NSPredicate { (object, _) -> Bool in
-      self.board.string(forType: .string) == (object as? String)
-    }
-    expectation(for: predicate, evaluatedWith: expected)
-    waitForExpectations(timeout: 4)
+  private func replaceText(with text: String, using element: XCUIElement) {
+    element.typeKey("a", modifierFlags: [.command])
+    element.typeText(text)
+  }
+
+  private func assertContext(_ context: String, in row: XCUIElement,
+                             file: StaticString = #filePath, line: UInt = #line) {
+    let match = NSPredicate(format: "exists == true AND label CONTAINS[c] %@", context)
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: match, object: row)], timeout: 5),
+                   .completed, row.debugDescription, file: file, line: line)
+  }
+
+  private func assertDismissed(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+    XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, file: file, line: line)
+  }
+
+  private func openGroupForm(for row: XCUIElement, in app: XCUIApplication) -> (name: XCUIElement, save: XCUIElement) {
+    XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+    row.rightClick()
+    let move = app.menuItems["Move to Group"].firstMatch
+    XCTAssertTrue(move.waitForExistence(timeout: 4), app.debugDescription)
+    move.hover()
+    let create = app.menuItems["New Group…"].firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 4), app.debugDescription)
+    create.click()
+    let field = app.textFields["history-group-name"]
+    let save = app.buttons["history-group-save"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(save.exists, app.debugDescription)
+    return (field, save)
+  }
+
+  private func assertButtonLabel(_ label: String, on button: XCUIElement,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+    let labelReady = NSPredicate(format: "label == %@ AND enabled == true", label)
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: labelReady, object: button)], timeout: 4),
+                   .completed, button.debugDescription, file: file, line: line)
+  }
+
+  // Scope OCR to the row so the query text or side preview cannot satisfy the visual assertion.
+  private func displayedText(in row: XCUIElement) throws -> String {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = false
+    request.recognitionLanguages = ["en-US"]
+    try VNImageRequestHandler(data: row.screenshot().pngRepresentation).perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
   }
 
   private func capture(_ label: String, _ app: XCUIApplication) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = label
-    attachment.lifetime = .keepAlways
-    add(attachment)
+    let screenshot = XCTAttachment(screenshot: app.screenshot())
+    screenshot.name = label
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
   }
 }
