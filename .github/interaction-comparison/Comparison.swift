@@ -84,7 +84,7 @@ final class GroupSearchQA: XCTestCase {
     editor.save.click()
     assertDismissed(editor.name)
     search(groupName, in: app)
-    XCTAssertTrue(row(moveExample, in: app).waitForExistence(timeout: 5), app.debugDescription)
+    assertContext(groupName, in: row(moveExample, in: app))
 
     search(createExample, in: app)
     editor = openGroupForm(for: row(createExample, in: app), in: app)
@@ -95,7 +95,7 @@ final class GroupSearchQA: XCTestCase {
     editor.save.click()
     assertDismissed(editor.name)
     search(newGroup, in: app)
-    XCTAssertTrue(row(createExample, in: app).waitForExistence(timeout: 5), app.debugDescription)
+    assertContext(newGroup, in: row(createExample, in: app))
     XCTAssertFalse(row(moveExample, in: app).exists)
     app.terminate()
   }

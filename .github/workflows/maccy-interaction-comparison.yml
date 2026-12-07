@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 17
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      PRODUCT_SHA: cfc4a459e58e9366f52987d57dccf368c90b34db
+      PRODUCT_SHA: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
     steps:
       - uses: actions/checkout@v4
       - name: Verify the product commit with the native fixture
