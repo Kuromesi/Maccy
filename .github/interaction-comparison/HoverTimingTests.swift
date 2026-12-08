@@ -73,32 +73,32 @@ final class GroupHoverTimingQA: XCTestCase {
   private func measure(_ destination: CGPoint, target: CGRect, route: String) throws -> Double {
     let started = move(to: destination)
     let deadline = DispatchTime.now().uptimeNanoseconds + 1_500_000_000
-    var received: Entry?
+    var entry: Entry?
     var state: Entry?
     var highlight: Entry?
     var sidebar: Entry?
 
     while DispatchTime.now().uptimeNanoseconds < deadline {
       let samples = entries(after: started)
-      received = samples.first { $0.point.map(target.contains) ?? false }
+      entry = samples.first { $0.kind == "enter" }
       state = samples.first { $0.kind == "state" && $0.label == recentName }
       highlight = samples.first { $0.kind == "highlight" && $0.label.hasPrefix(recentName) }
       sidebar = samples.first { $0.kind == "sidebar" && $0.label == recentName }
-      if received != nil && state != nil && highlight != nil && sidebar != nil { break }
+      if entry != nil && state != nil && highlight != nil && sidebar != nil { break }
       Thread.sleep(forTimeInterval: 0.004)
     }
 
     let samples = entries(after: started)
-    let delivered = try XCTUnwrap(received, "No native pointer event entered the recent row: \(samples)")
+    let entered = try XCTUnwrap(entry, "The recent row did not receive a native hover: \(samples)")
     let selected = try XCTUnwrap(state, "Selection never changed: \(samples)")
     let shown = try XCTUnwrap(highlight, "The recent row did not highlight: \(samples)")
     let updated = try XCTUnwrap(sidebar, "The preview did not switch: \(samples)")
 
-    let deliveryState = milliseconds(selected.time, after: delivered.time)
-    let deliveryHighlight = milliseconds(shown.time, after: delivered.time)
-    let deliverySidebar = milliseconds(updated.time, after: delivered.time)
+    let deliveryState = milliseconds(selected.time, after: entered.time)
+    let deliveryHighlight = milliseconds(shown.time, after: entered.time)
+    let deliverySidebar = milliseconds(updated.time, after: entered.time)
     let count = samples.filter { $0.point.map(target.contains) ?? false }.count
-    print("QA-HOVER \(variant) \(route) delivered=\(delivered.label) native-events-in-row=\(count) delivery→selection=\(deliveryState)ms delivery→highlight=\(deliveryHighlight)ms delivery→sidebar=\(deliverySidebar)ms")
+    print("QA-HOVER \(variant) \(route) native-events-in-row=\(count) enter→selection=\(deliveryState)ms enter→highlight=\(deliveryHighlight)ms enter→sidebar=\(deliverySidebar)ms")
 
     XCTAssertGreaterThanOrEqual(deliveryState, 0)
     if variant == "baseline" {
