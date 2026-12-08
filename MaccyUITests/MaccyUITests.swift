@@ -156,7 +156,12 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(entry.frame.maxX <= folder.frame.minX || entry.frame.minX >= folder.frame.maxX)
     XCTAssertEqual(items[copy1].frame.minY, recentFrame.minY, accuracy: 1)
     hover(entry)
-    app.buttons["history-item-rename"].click()
+    // Clicking the overlapping accessibility button makes XCTest auto-scroll and change the hovered row.
+    let pencil = app.buttons["history-item-rename"]
+    XCTAssertTrue(pencil.waitForExistence(timeout: 3))
+    let window = app.windows.firstMatch
+    let pencilOffset = CGVector(dx: pencil.frame.midX - window.frame.minX, dy: pencil.frame.midY - window.frame.minY)
+    window.coordinate(withNormalizedOffset: .zero).withOffset(pencilOffset).click()
     let title = app.textFields["history-item-title"]
     assertExists(title)
     XCTAssertEqual(title.value as? String, copy2)
