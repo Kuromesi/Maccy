@@ -1,4 +1,6 @@
 import AppKit
+import ImageIO
+import Vision
 import XCTest
 
 @MainActor
@@ -9,7 +11,11 @@ final class GroupSidebarQA: XCTestCase {
   private let links = "工作链接"
   private let notes = "项目备忘"
   private let commandAlias = "查看工作区状态"
-  private let oldestCommand = "查看全部远程分支"
+  private let denseGroup = "常用命令 · 部署发布、线上巡检、回滚核对与跨项目协作手册"
+  private let oldestCommand = "查看全部远程分支及各环境发布候选分支的跟踪状态并核对命名"
+  private let oldestOriginal = "git branch --remotes"
+  private let lastFolder = "高频资料归档"
+  private let longOriginal = "Deploy checklist: confirm build version and owner before release. MIDDLEPROBE verify rollback steps before publishing the final changelog."
   private let original = "git status --short"
   private let recentTitle = "明天的会议提纲"
   private let pinTitle = "随手备忘"
@@ -26,6 +32,8 @@ final class GroupSidebarQA: XCTestCase {
     XCTAssertTrue(recent.waitForExistence(timeout: 8), app.debugDescription)
     let rightRows = [row(pinTitle), folder(commands), folder(links), folder(notes), recent]
     let originalFrames = rightRows.map(\.frame)
+    XCTAssertFalse(app.buttons["history-group-section"].exists)
+    XCTAssertFalse(app.staticTexts["分组"].exists)
     XCTAssertLessThan(originalFrames[0].midY, originalFrames[1].midY)
     XCTAssertLessThan(originalFrames[1].midY, originalFrames[4].midY)
     XCTAssertFalse(row(commandAlias).exists)
@@ -95,15 +103,56 @@ final class GroupSidebarQA: XCTestCase {
     XCTAssertTrue(panel.waitForNonExistence(timeout: 6))
   }
 
-  func testNarrowScreenKeepsTheSidebarAndLatestCopyReachable() throws {
+  func testOriginalPreviewMatchesTheSelectedContent() throws {
+    launch("preview-variants")
+    let panel = app.dialogs.firstMatch
+    let preview = element("history-group-member-preview")
+    let short = showFolder("内容预览", member: "npm run dev")
+
+    let alias = row("查看分支状态")
+    hover(alias)
+    XCTAssertTrue(preview.staticTexts["git status --short --branch"].waitForExistence(timeout: 6), app.debugDescription)
+    let shortFrame = short.frame
+
+    hover(short)
+    let pencil = app.buttons["history-item-rename"]
+    XCTAssertTrue(pencil.waitForExistence(timeout: 6))
+    XCTAssertTrue(shortFrame.insetBy(dx: -1, dy: -1).contains(pencil.frame))
+    XCTAssertTrue(preview.waitForNonExistence(timeout: 6), app.debugDescription)
+    XCTAssertEqual(short.frame, shortFrame)
+    capture("05-short-original-shown-once", panel)
+
+    let long = row(longOriginal)
+    hover(long)
+    XCTAssertTrue(preview.staticTexts[longOriginal].waitForExistence(timeout: 6), app.debugDescription)
+    let cropped = try visibleText(in: long)
+    XCTAssertTrue(cropped.localizedCaseInsensitiveContains("Deploy"), cropped)
+    XCTAssertFalse(cropped.localizedCaseInsensitiveContains("MIDDLEPROBE"), cropped)
+    capture("06-untruncated-original", panel)
+
+    hover(row("颜色样张"))
+    XCTAssertTrue(preview.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(preview.staticTexts["原文"].exists)
+    let picture = preview.screenshot().pngRepresentation
+    XCTAssertGreaterThan(try tealPixelCount(in: picture), 100, "The preview must draw the actual sample image")
+    capture("07-image-original", panel)
+  }
+
+  func testNarrowScreenWith24FoldersAnd40Members() throws {
     launch("crowded")
     let panel = app.dialogs.firstMatch
     let latest = row(recentTitle)
     XCTAssertTrue(latest.waitForExistence(timeout: 8), app.debugDescription)
 
-    let command = showFolder(commands, member: commandAlias)
+    let command = showFolder(denseGroup, member: commandAlias)
     let viewport = app.scrollViews["history-group-members"]
     XCTAssertTrue(viewport.waitForExistence(timeout: 6), app.debugDescription)
+    let main = app.scrollViews["history-scroll-view"]
+    XCTAssertTrue(main.exists, app.debugDescription)
+    let name = heading(denseGroup)
+    let nameFrame = name.frame
+    XCTAssertGreaterThan(nameFrame.height, 25, "The long folder name should wrap")
+    XCTAssertLessThanOrEqual(nameFrame.maxY, viewport.frame.minY + 1)
     let last = row(oldestCommand)
     let beforeScroll = latest.frame
     XCTAssertLessThan(viewport.frame.maxX, beforeScroll.minX)
@@ -120,23 +169,42 @@ final class GroupSidebarQA: XCTestCase {
     XCTAssertTrue(available.insetBy(dx: -2, dy: -2).contains(panel.frame))
     XCTAssertTrue(latest.isHittable)
     XCTAssertTrue(panel.frame.insetBy(dx: -1, dy: -1).contains(beforeScroll))
-    capture("05-narrow-window", panel)
+    capture("08-crowded-first-members", panel)
 
-    let scrollTarget = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    scrollTarget.scroll(byDeltaX: 0, deltaY: -620)
-    let reachedLast = NSPredicate { _, _ in
-      last.exists && viewport.frame.insetBy(dx: -1, dy: -1).contains(last.frame)
-    }
-    XCTAssertEqual(
-      XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: reachedLast, object: nil)], timeout: 6),
-      .completed, "The last member must scroll into the left viewport"
-    )
+    scroll(viewport, to: last, deltaY: -1700)
+    XCTAssertEqual(name.frame, nameFrame, "The complete group name should remain visible above the scrolled list")
     assertRightFrames([latest], [beforeScroll])
+    hover(last)
+    let original = element("history-group-member-preview").staticTexts[oldestOriginal]
+    XCTAssertTrue(original.waitForExistence(timeout: 6), app.debugDescription)
+    capture("09-crowded-last-member", panel)
+
+    scroll(viewport, to: command, deltaY: 1700)
+    XCTAssertEqual(name.frame, nameFrame)
+    assertRightFrames([latest], [beforeScroll])
+    scroll(viewport, to: last, deltaY: -1700)
+
+    let archiveFolder = folder(lastFolder)
+    scroll(main, to: archiveFolder, deltaY: -90, steps: 8, above: latest)
+    XCTAssertEqual(name.frame, nameFrame)
+    XCTAssertTrue(last.exists && viewport.frame.insetBy(dx: -1, dy: -1).contains(last.frame))
+    _ = showFolder(lastFolder, member: "发布归档索引")
+    XCTAssertFalse(last.exists)
     XCTAssertTrue(latest.isHittable)
+    capture("10-crowded-last-folder", panel)
+
+    scroll(main, to: folder(links), deltaY: 1800, above: latest)
+    _ = showFolder(denseGroup, member: commandAlias)
+    XCTAssertFalse(row("发布归档索引").exists)
+    XCTAssertFalse(last.exists && viewport.frame.insetBy(dx: -1, dy: -1).contains(last.frame))
+    XCTAssertTrue(latest.isHittable)
+    scroll(viewport, to: last, deltaY: -1700)
+    hover(last)
+    XCTAssertTrue(original.waitForExistence(timeout: 6), app.debugDescription)
 
     board.clearContents()
-    app.typeKey("1", modifierFlags: [.command])
-    waitForClipboard(recentTitle)
+    last.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
+    waitForClipboard(oldestOriginal)
     XCTAssertTrue(panel.waitForNonExistence(timeout: 6))
   }
 
@@ -150,14 +218,61 @@ final class GroupSidebarQA: XCTestCase {
 
   private func showFolder(_ name: String, member: String) -> XCUIElement {
     hover(folder(name))
-    let heading = app.descendants(matching: .any).matching(identifier: "group-preview-name")
-      .matching(NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
-    XCTAssertTrue(heading.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(heading(name).waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertTrue(element("history-group-sidebar").exists)
     let member = row(member)
     XCTAssertTrue(member.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertTrue(member.isHittable)
     return member
+  }
+
+  private func heading(_ name: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: "group-preview-name")
+      .matching(NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
+  }
+
+  private func scroll(
+    _ viewport: XCUIElement, to row: XCUIElement, deltaY: CGFloat, steps: Int = 1, above sticky: XCUIElement? = nil
+  ) {
+    let pointer = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+    let reached: () -> Bool = {
+      guard row.exists else { return false }
+      let frame = row.frame
+      return viewport.frame.insetBy(dx: -1, dy: -1).contains(frame)
+        && (sticky.map { frame.maxY <= $0.frame.minY } ?? true)
+    }
+    for _ in 0..<steps {
+      if reached() { return }
+      pointer.scroll(byDeltaX: 0, deltaY: deltaY)
+    }
+    let target = NSPredicate { _, _ in reached() }
+    XCTAssertEqual(
+      XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: target, object: nil)], timeout: 6),
+      .completed, "Could not scroll to \(row)"
+    )
+  }
+
+  private func visibleText(in row: XCUIElement) throws -> String {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLanguages = ["en-US"]
+    request.usesLanguageCorrection = false
+    try VNImageRequestHandler(data: row.screenshot().pngRepresentation).perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+  }
+
+  private func tealPixelCount(in data: Data) throws -> Int {
+    let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+    let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    let context = try XCTUnwrap(CGContext(
+      data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+      bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    let rgba = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+    return stride(from: 0, to: image.width * image.height * 4, by: 4).reduce(into: 0) { count, i in
+      if rgba[i] < 65 && rgba[i + 1] > 130 && rgba[i + 2] > 110 { count += 1 }
+    }
   }
 
   private func folder(_ name: String) -> XCUIElement {

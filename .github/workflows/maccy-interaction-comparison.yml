@@ -1,7 +1,7 @@
-name: Maccy group sidebar QA
+name: Maccy sidebar layout and content QA
 on:
   push:
-    branches: [test/group-sidebar-native]
+    branches: [test/group-sidebar-polish]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 9b2a6ed4a7f464f0b46ec9138750feb22f38b53d
+      PRODUCT_SHA: dd5c56509b75092b2052eb553c18571c6674c91d
     steps:
       - uses: actions/checkout@v4
       - name: Exercise the sidebar with a Chinese native fixture
@@ -38,6 +38,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-group-sidebar-native
+          name: Maccy-group-sidebar-polish
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error
