@@ -75,7 +75,7 @@ private struct GroupPreviewView: View {
         if !members.isEmpty {
           VStack(alignment: .leading, spacing: 0) {
             if let selectedMember {
-              memberDetails(selectedMember, height: detailHeight)
+              memberDetails(selectedMember, height: detailHeight, compact: stacksTools)
                 .id(selectedMember.id)
             }
           }
@@ -177,12 +177,12 @@ private struct GroupPreviewView: View {
       || original != item.title || original.contains(where: \.isNewline)
   }
 
-  private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat) -> some View {
+  private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat, compact: Bool) -> some View {
     let showsOriginal = needsOriginal(item)
     let metadataLimit = min(height / 2, max(2 * Popup.itemHeight, height * 0.4))
     let metadata = VStack(alignment: .leading, spacing: 0) {
       if !showsOriginal {
-        Divider().padding(.bottom)
+        Divider().padding(.bottom, compact ? 6 : nil)
       }
       PreviewItemMetadataView(item: item)
     }
