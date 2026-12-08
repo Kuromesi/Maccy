@@ -123,22 +123,35 @@ final class GroupSidebarQA: XCTestCase {
     capture("05-short-original-shown-once", panel)
 
     let long = row(longOriginal)
-    hover(long)
+    let viewport = app.scrollViews["history-group-members"]
+    let bounds = viewport.frame
+    let longRow = long.frame
+    let point = viewport.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 76, dy: longRow.midY - bounds.minY))
+    XCTAssertTrue(bounds.contains(point.screenPoint))
+    point.hover()
     let fullText = preview.staticTexts.matching(
       NSPredicate(format: "label == %@ OR value == %@", longOriginal, longOriginal)
     ).firstMatch
     XCTAssertTrue(fullText.waitForExistence(timeout: 6), app.debugDescription)
-    let cropped = try visibleText(in: long)
+    print("QA-ORIGINAL long row before=\(longRow) after=\(long.frame) viewport=\(bounds) physical-hover=\(point.screenPoint)")
+    capture("06-untruncated-original", panel)
+    let cropped = try visibleText(in: viewport)
     XCTAssertTrue(cropped.localizedCaseInsensitiveContains("Deploy"), cropped)
     XCTAssertFalse(cropped.localizedCaseInsensitiveContains("MIDDLEPROBE"), cropped)
-    capture("06-untruncated-original", panel)
+  }
 
-    hover(row("颜色样张"))
+  func testImageUsesOriginalPreview() throws {
+    launch("preview-variants")
+    let panel = app.dialogs.firstMatch
+    let sample = showFolder("内容预览", member: "颜色样张")
+    hover(sample)
+    let preview = element("history-group-member-preview")
     XCTAssertTrue(preview.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertTrue(preview.staticTexts["原文"].exists)
+    capture("07-image-original", panel)
     let picture = preview.screenshot().pngRepresentation
     XCTAssertGreaterThan(try tealPixelCount(in: picture), 100, "The preview must draw the actual sample image")
-    capture("07-image-original", panel)
   }
 
   func testNarrowScreenWith24FoldersAnd40Members() throws {
