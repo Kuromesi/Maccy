@@ -70,6 +70,70 @@ final class GroupHoverTimingQA: XCTestCase {
     clickPencil(of: row("npm run dev"), expectedTitle: "npm run dev")
   }
 
+  func testRecentToFolderWithSidebarOpenAndClosed() throws {
+    launch()
+    let recent = row(recentName)
+    for closesSidebar in [false, true] {
+      let route = closesSidebar ? "sidebar-closed" : "sidebar-open"
+      for _ in 0..<2 {
+        hover(recent)
+        assertRecentPreview()
+        let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
+        if closesSidebar {
+          app.typeKey(" ", modifierFlags: [.control])
+          XCTAssertTrue(app.staticTexts[recentName].waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+        let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
+        XCTAssertTrue(groupRow.frame.contains(target))
+        let began = move(to: target)
+        XCTAssertTrue(heading.waitForExistence(timeout: 6), app.debugDescription)
+        let samples = entries(after: began).filter { $0.label == groupName }
+        let entered = try XCTUnwrap(samples.first { $0.kind == "folder-enter" }, "\(samples)")
+        let state = try XCTUnwrap(samples.first { $0.kind == "folder-state" }, "\(samples)")
+        let highlight = try XCTUnwrap(samples.first { $0.kind == "folder-highlight" }, "\(samples)")
+        let sidebar = try XCTUnwrap(samples.first { $0.kind == "folder-sidebar" }, "\(samples)")
+        let selectionMs = milliseconds(state.time, after: entered.time)
+        let highlightMs = milliseconds(highlight.time, after: entered.time)
+        let sidebarMs = milliseconds(sidebar.time, after: entered.time)
+        print("QA-FOLDER \(variant) \(route) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
+        XCTAssertGreaterThanOrEqual(selectionMs, 0)
+        XCTAssertLessThan(selectionMs, 120)
+        XCTAssertLessThan(highlightMs, 160)
+        XCTAssertLessThan(sidebarMs, closesSidebar ? 450 : 170)
+      }
+      capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
+    }
+  }
+
+  func testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar() throws {
+    launch()
+    let recent = row(recentName)
+    hover(recent)
+    assertRecentPreview()
+    let edit = app.buttons["edit-item"]
+    XCTAssertTrue(edit.waitForExistence(timeout: 5))
+    let toolbar = CGPoint(x: edit.frame.midX, y: edit.frame.midY)
+    let folder = groupRow.frame
+    XCTAssertLessThan(toolbar.x, folder.minX)
+    let start = CGPoint(x: recent.frame.maxX - 35, y: recent.frame.midY)
+    move(to: start)
+    let began = move(to: toolbar)
+    let samples = entries(after: began)
+    let crossing = try XCTUnwrap(samples.compactMap(\.point).first(where: folder.contains),
+                                 "No native event crossed the folder: \(samples)")
+    XCTAssertTrue(samples.contains { $0.kind == "folder-enter" && $0.label == groupName })
+    XCTAssertFalse(samples.contains { $0.kind == "folder-state" })
+    assertRecentPreview()
+    XCTAssertTrue(edit.isEnabled && edit.isHittable)
+    print("QA-TOOLBAR \(variant) start=\(start) folder-crossing=\(crossing) toolbar=\(toolbar)")
+    capture("04-recent-preview-toolbar")
+    coordinate(at: toolbar).click()
+    let editor = app.textFields.matching(NSPredicate(format: "value == %@", recentName)).firstMatch
+    XCTAssertTrue(editor.waitForExistence(timeout: 6), app.debugDescription)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+  }
+
   private func measure(_ destination: CGPoint, target: CGRect, route: String) throws -> Double {
     let started = move(to: destination)
     let deadline = DispatchTime.now().uptimeNanoseconds + 1_500_000_000
@@ -168,13 +232,17 @@ final class GroupHoverTimingQA: XCTestCase {
 
   @discardableResult
   private func move(to point: CGPoint) -> UInt64 {
-    let panel = app.dialogs.firstMatch
-    let origin = panel.frame.origin
-    let target = panel.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y))
+    let target = coordinate(at: point)
     let started = DispatchTime.now().uptimeNanoseconds
     target.hover()
     return started
+  }
+
+  private func coordinate(at point: CGPoint) -> XCUICoordinate {
+    let panel = app.dialogs.firstMatch
+    let origin = panel.frame.origin
+    return panel.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y))
   }
 
   private var groupRow: XCUIElement {

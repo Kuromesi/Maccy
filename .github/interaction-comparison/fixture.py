@@ -139,7 +139,8 @@ def instrument(path, anchor, instrumentation):
 instrument(
     "Maccy/Observables/NavigationManager.swift",
     "    showGroup(group ?? item?.item.group)\n",
-    '    #if DEBUG\n    if let item { HoverTimingProbe.record("state", item.title) }\n    #endif\n',
+    '    #if DEBUG\n    if let item { HoverTimingProbe.record("state", item.title) }\n'
+    '    if let group { HoverTimingProbe.record("folder-state", group.name) }\n    #endif\n',
 )
 instrument(
     "Maccy/Views/HoverSelectionModifier.swift",
@@ -157,6 +158,23 @@ instrument(
     "    .padding(.top, Popup.verticalPadding)\n",
     '    #if DEBUG\n    .onChange(of: item?.id) { _, _ in\n'
     '      if let item { HoverTimingProbe.record("sidebar", item.title) }\n    }\n    #endif\n',
+)
+instrument(
+    "Maccy/Views/SlideoutContentView.swift",
+    '    .accessibilityIdentifier("history-group-sidebar")\n',
+    '    #if DEBUG\n    .onAppear { HoverTimingProbe.record("folder-sidebar", group.name) }\n    #endif\n',
+)
+instrument(
+    "Maccy/Views/HistoryGroupMenu.swift",
+    '    .accessibilityIdentifier("history-group-row")\n',
+    '    #if DEBUG\n    .onChange(of: selected) { _, value in\n'
+    '      if value { HoverTimingProbe.record("folder-highlight", group.name) }\n'
+    '    }\n    #endif\n',
+)
+instrument(
+    "Maccy/Views/HistoryGroupMenu.swift",
+    "    .onMouseMove {\n",
+    '      #if DEBUG\n      HoverTimingProbe.record("folder-enter", group.name)\n      #endif\n',
 )
 
 clipboard = Path("Maccy/Clipboard.swift")
