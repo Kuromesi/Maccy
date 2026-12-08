@@ -116,9 +116,10 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
 
   func determinePreviewPlacement() {
     let preview = AppState.shared.preview
-    guard !preview.state.isOpen else { return }
-    let newSize = preview.computeSizeWithPreview(frame.size, state: .open)
-    preview.placement = preview.computePlacement(window: self, for: newSize)
+    guard preview.state == .closed else { return }
+    preview.placement = preview.computePlacement(
+      contentX: frame.minX, expandedWidth: preview.contentWidth + preview.slideoutWidth, in: screen?.visibleFrame
+    )
   }
 
   func saveWindowPosition() {
@@ -126,7 +127,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
       // Only store the size of the window without the preview
       let width = AppState.shared.preview.contentWidth
 
-      let anchorX = frame.minX + width / 2 - screenFrame.minX
+      let anchorX = AppState.shared.preview.closedOriginX(for: frame) + width / 2 - screenFrame.minX
       let anchorY = frame.maxY - screenFrame.minY
       Defaults[.windowPosition] = NSPoint(x: anchorX / screenFrame.width, y: anchorY / screenFrame.height)
     }
