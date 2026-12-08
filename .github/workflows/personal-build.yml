@@ -46,5 +46,5 @@ jobs:
           xcodebuild "${args[@]}" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/sidebarGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/folderNavigationPreservesCopyActions()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/historyLimitKeepsGroupedItems()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/maxSizeIsChanged()' '-only-testing:MaccyTests/groupAnExistingHistoryItemFrom280()' test | tee "$RUNNER_TEMP/focused.log"
           grep -F 'recent shortcuts keep their order" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'History limit preserves grouped items across copies and reloads" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Popup hotkey cycles past folder headings and clip selection exits a folder" passed' "$RUNNER_TEMP/focused.log"
+          grep -F 'Popup cycling skips folders and the sidebar supports keyboard navigation on either side" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'groupAnExistingHistoryItemFrom280() passed' "$RUNNER_TEMP/focused.log"
