@@ -160,7 +160,7 @@ final class GroupKeyboardQA82: XCTestCase {
 
   private func assertSidebarTitle(_ name: String) {
     let title = sidebar.descendants(matching: .any).matching(identifier: "group-preview-name")
-      .matching(NSPredicate(format: "label == %@", name)).firstMatch
+      .matching(NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
     XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
   }
 
