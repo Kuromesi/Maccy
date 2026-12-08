@@ -521,12 +521,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       updateSearchResults()
     }
     let state = AppState.shared
+    let navigator = state.navigator
+    // Keep the destination selected while rows move under the pointer.
+    navigator.hoverSelectionWhileKeyboardNavigating = nil
+    navigator.isKeyboardNavigating = true
     if let item {
-      state.navigator.select(item: item)
+      navigator.select(item: item)
     } else {
-      state.navigator.selectGroup(group)
+      navigator.selectGroup(group)
     }
-    state.navigator.scrollTarget = group.rowID
+    navigator.scrollTarget = group.rowID
     if !state.preview.state.isOpen { state.preview.togglePreview() }
   }
 

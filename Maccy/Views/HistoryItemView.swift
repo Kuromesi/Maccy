@@ -8,6 +8,7 @@ struct HistoryItemView: View {
   var index: Int
   var maximumThumbnailHeight: CGFloat?
   var isGroupSidebarMember = false
+  var showsInlineMove = true
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -64,7 +65,9 @@ struct HistoryItemView: View {
               .accessibilityLabel(Text("group_rename"))
               .accessibilityIdentifier("history-item-rename")
             }
-            MoveToHistoryGroupMenu(item: item, iconOnly: true)
+            if showsInlineMove {
+              MoveToHistoryGroupMenu(item: item, iconOnly: true)
+            }
           }
           .foregroundStyle(.white)
         }
@@ -85,6 +88,7 @@ struct HistoryItemView: View {
       guard let maximumThumbnailHeight, thumbnail.size.height > maximumThumbnailHeight else { return thumbnail }
       return thumbnail.resized(to: NSSize(width: thumbnail.size.width, height: maximumThumbnailHeight))
     }
+    let groupActionCount = (item.item.group == nil ? 0 : 1) + (showsInlineMove ? 1 : 0)
     return ListItemView(
       id: item.id,
       selectionId: item.id,
@@ -97,7 +101,7 @@ struct HistoryItemView: View {
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
       showTitleWithImage: item.item.alias != nil || item.searchContext != nil,
-      groupActionCount: item.item.group == nil ? 1 : 2,
+      groupActionCount: groupActionCount,
       isGroupSidebarMember: isGroupSidebarMember,
       accessibilityLabel: item.accessibilityLabel
     ) {
