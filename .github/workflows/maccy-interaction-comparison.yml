@@ -1,21 +1,30 @@
-name: Maccy sidebar layout and content QA
+name: Maccy hover timing on macOS 27
 on:
   push:
-    branches: [test/group-sidebar-polish]
+    branches: [test/group-hover-timing]
 
 permissions:
   contents: read
 
 jobs:
-  macos:
-    name: Native group sidebar on macOS 27
+  hover:
+    name: Native hover timing (${{ matrix.variant }})
     runs-on: xcode-27
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: baseline
+            product: e43c6444b8fc8d92ee1ca22662662f9cbbe75d7b
+          - variant: candidate
+            product: dff88e463574c1a72754046e9bdcf035ea44c476
     env:
-      PRODUCT_SHA: e43c6444b8fc8d92ee1ca22662662f9cbbe75d7b
+      PRODUCT_SHA: ${{ matrix.product }}
+      HOVER_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
-      - name: Exercise the sidebar with a Chinese native fixture
+      - name: Measure native mouse events and verify sidebar interactions
         run: |
           sw_vers
           xcodebuild -version
@@ -25,19 +34,26 @@ jobs:
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
           python3 "$RUNNER_TEMP/fixture/fixture.py"
+          selectors=(-only-testing:MaccyUITests/GroupHoverTimingQA)
+          if [ "$HOVER_VARIANT" = candidate ]; then
+            selectors+=(
+              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
+              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
+            )
+          fi
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupSidebarQA test
-      - name: Export screenshots and test diagnostics
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
+            "${selectors[@]}" test
+      - name: Export native screenshots and test diagnostics
         if: always()
         run: |
-          if [ -d "$RUNNER_TEMP/Sidebar.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Sidebar.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          if [ -d "$RUNNER_TEMP/Hover.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Hover.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-group-sidebar-polish
+          name: Maccy-hover-${{ matrix.variant }}
           path: ${{ runner.temp }}/screenshots
-          if-no-files-found: error
+          if-no-files-found: ignore
