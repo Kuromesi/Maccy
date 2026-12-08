@@ -87,12 +87,10 @@ class AppState: Sendable {
     navigator.select(item: item)
     renamingItem = item
     preview.cancelAutoOpen()
-    popup.needsResize = true
   }
 
   func finishRenaming() {
     renamingItem = nil
-    popup.needsResize = true
   }
 
   @MainActor

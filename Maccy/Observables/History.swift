@@ -61,8 +61,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         } else {
           AppState.shared.navigator.highlightFirst()
         }
-
-        AppState.shared.popup.needsResize = true
       }
     }
   }
@@ -156,10 +154,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     limitHistorySize(to: Defaults[.size])
 
     updateShortcuts()
-    // Ensure that panel size is proper *after* loading all items.
-    Task {
-      AppState.shared.popup.needsResize = true
-    }
   }
 
   @MainActor
@@ -235,7 +229,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     refreshVisibleItems()
-    AppState.shared.popup.needsResize = true
     return itemDecorator
   }
 
@@ -277,9 +270,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Clipboard.shared.clear()
     refreshVisibleItems()
     AppState.shared.popup.close()
-    Task {
-      AppState.shared.popup.needsResize = true
-    }
   }
 
   @MainActor
@@ -314,9 +304,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Clipboard.shared.clear()
     refreshVisibleItems()
     AppState.shared.popup.close()
-    Task {
-      AppState.shared.popup.needsResize = true
-    }
   }
 
   @MainActor
@@ -337,9 +324,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     sessionLog.removeValues { $0 == item.item }
 
     updateUnpinnedShortcuts()
-    Task {
-      AppState.shared.popup.needsResize = true
-    }
   }
 
   @MainActor
@@ -517,7 +501,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       AppState.shared.navigator.highlightFirst()
     }
-    AppState.shared.popup.needsResize = true
   }
 
   func expand(_ group: HistoryGroup?) {
@@ -525,7 +508,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     if let group, !items.contains(where: { $0.item.group == group }) { return }
     expandedGroup = group
     updateUnpinnedShortcuts()
-    AppState.shared.popup.needsResize = true
   }
 
   func toggleGroupSection() {
@@ -543,7 +525,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         navigator.scrollTarget = first.id
       }
     }
-    AppState.shared.popup.needsResize = true
   }
 
   func rename(_ item: HistoryItemDecorator, to name: String) throws {

@@ -37,14 +37,14 @@ class Popup {
     22
   }
 
-  var needsResize = false
-  var height: CGFloat = 0
+  var listHeight: CGFloat = 0
   var headerHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
   var extraBottomHeight: CGFloat = 0
   var footerHeight: CGFloat = 0
 
   var fixedHeight: CGFloat { headerHeight + extraTopHeight + extraBottomHeight + footerHeight }
+  var height: CGFloat { (fixedHeight + listHeight).rounded(.up) }
 
   var minimumHeight: CGFloat {
     // Reserve space for 3 items
@@ -105,12 +105,6 @@ class Popup {
     minHeight = max(headerHeight + Self.verticalPadding, minHeight)
 
     return max(min(newHeight, Defaults[.windowSize].height), minHeight)
-  }
-
-  func resize(height: CGFloat) {
-    self.height = fixedHeight + height
-    AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
-    needsResize = false
   }
 
   private func handleFirstKeyDown() {

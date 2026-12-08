@@ -73,6 +73,7 @@ struct HistoryListView: View {
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
+    let panelHeight = appState.popup.preferredHeight(for: appState.popup.height)
 
     VStack(spacing: 0) {
       if let stack = appState.history.pasteStack,
@@ -144,6 +145,7 @@ struct HistoryListView: View {
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
+        .readHeight(appState, into: \.popup.listHeight)
         .task(id: appState.navigator.scrollTarget) {
           guard appState.navigator.scrollTarget != nil else { return }
 
@@ -170,26 +172,15 @@ struct HistoryListView: View {
             appState.preview.cancelAutoOpen()
           }
         }
-        // Calculate the total height inside a scroll view.
-        .background {
-          GeometryReader { geo in
-            Color.clear
-              .task(id: appState.popup.needsResize) {
-                try? await Task.sleep(for: .milliseconds(10))
-                guard !Task.isCancelled else { return }
-
-                if appState.popup.needsResize {
-                  appState.popup.resize(height: geo.size.height)
-                }
-              }
-          }
-        }
       }
       .contentMargins(.leading, 10, for: .scrollIndicators)
       .contentMargins(.top, scrollTopPadding, for: .scrollIndicators)
       .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
     }
     .accessibilityIdentifier("history-scroll-view")
+    .task(id: panelHeight) {
+      appState.appDelegate?.panel.verticallyResize(to: panelHeight)
+    }
 
     VStack(spacing: 0) {
       if bottomSeparatorVisible {
