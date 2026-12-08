@@ -189,7 +189,8 @@ class SlideoutController {
     logger.info("Starting resize with mode \(mode)")
     resizingMode = mode
     contentWidth = contentResizeWidth
-    slideoutWidth = slideoutResizeWidth
+    // The hidden preview measures zero while the user resizes the list.
+    if state.isOpen { slideoutWidth = slideoutResizeWidth }
   }
 
   func endResize() {
