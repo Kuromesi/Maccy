@@ -162,7 +162,16 @@ final class GroupHoverTimingQA: XCTestCase {
     let start = CGPoint(x: recent.frame.maxX - 35, y: recent.frame.midY)
     move(to: start)
     let began = move(to: toolbar)
+    let delivered = NSPredicate { _, _ in
+      let points = self.entries(after: began).compactMap(\.point)
+      return points.contains(where: folder.contains) && points.contains(where: pinned.contains)
+    }
+    let received = XCTWaiter.wait(
+      for: [XCTNSPredicateExpectation(predicate: delivered, object: nil)], timeout: 4
+    )
     let samples = entries(after: began)
+    print("QA-TOOLBAR-ROUTE start=\(start) folder=\(folder) pinned=\(pinned) end=\(toolbar) \(samples.map { "\($0.kind):\($0.label)" })")
+    XCTAssertEqual(received, .completed, "A native movement must cross both the folder and the pinned row")
     let crossing = try XCTUnwrap(samples.compactMap(\.point).first(where: folder.contains),
                                  "No native event crossed the folder: \(samples)")
     let pinnedCrossing = try XCTUnwrap(samples.compactMap(\.point).first(where: pinned.contains),
@@ -227,10 +236,18 @@ final class GroupHoverTimingQA: XCTestCase {
   private func diagonalEntry(to title: String, groupOnRight: Bool) throws {
     enterGroup()
     let folder = groupRow.frame
-    let viewport = app.scrollViews["history-group-members"].frame
+    let members = app.scrollViews["history-group-members"]
     let target = row(title)
+    let panel = app.dialogs.firstMatch
     XCTAssertTrue(target.waitForExistence(timeout: 6), app.debugDescription)
-    XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(target.frame))
+    let panelFrame = panel.frame
+    let viewport = members.frame
+    print("QA-DIAGONAL-LAYOUT \(title) panel=\(panelFrame) viewport=\(viewport) row=\(target.frame)")
+    if groupOnRight { capture("15-left-image-initial-viewport") }
+    XCTAssertTrue(
+      viewport.insetBy(dx: -1, dy: -1).contains(target.frame),
+      "All of the member row must be visible on the first screen before any wheel gesture"
+    )
     if groupOnRight {
       XCTAssertLessThan(viewport.maxX, folder.minX)
     } else {
@@ -259,6 +276,7 @@ final class GroupHoverTimingQA: XCTestCase {
       XCTAssertEqual(
         XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: activated, object: nil)], timeout: 5),
         .completed, "The pointer path starts on the selected folder")
+      XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(target.frame))
       let started = move(to: end)
       XCTAssertTrue(pencil.waitForExistence(timeout: 5), app.debugDescription)
       XCTAssertTrue(heading.exists)

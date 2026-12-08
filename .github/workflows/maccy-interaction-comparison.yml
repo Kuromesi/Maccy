@@ -1,14 +1,14 @@
-name: Maccy Build 83 native regression
+name: Maccy Build 84 native regression
 on:
   push:
-    branches: [test/build83-native-regression]
+    branches: [test/build84-native-regression]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    name: Build 83 ${{ matrix.suite }} on macOS 27
+    name: Build 84 ${{ matrix.suite }} on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
     strategy:
@@ -16,27 +16,34 @@ jobs:
       matrix:
         include:
           - suite: first-entry
+            fixture: fixture.py
             tests: >-
               -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarOpen
               -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarClosed
               -only-testing:MaccyUITests/GroupHoverTimingQA/testFirstEntryToSingleTextFolder
           - suite: crossings
+            fixture: fixture.py
             tests: >-
               -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
               -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
               -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
               -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
           - suite: group-content
+            fixture: fixture.py
             tests: >-
               -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
               -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
+          - suite: three-member-image
+            fixture: metadata-fixture.py
+            tests: -only-testing:MaccyUITests/GroupPreviewMetadataQA/testThreeMemberGroupShowsTheEntireImageRowAtLaunch
     env:
-      PRODUCT_SHA: 3323d12c943bdfc13d4d9bb501657e6c816b14f8
-      HOVER_VARIANT: build83
+      PRODUCT_SHA: 5e65cabf61a1f9458ff954ee2a432c8bf277a0e4
+      HOVER_VARIANT: build84
+      FIXTURE: ${{ matrix.fixture }}
       TESTS: ${{ matrix.tests }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify the pinned Build 83 commit with native XCTest
+      - name: Verify the pinned Build 84 commit with native XCTest
         run: |
           sw_vers
           xcodebuild -version
@@ -45,7 +52,7 @@ jobs:
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
-          python3 "$RUNNER_TEMP/fixture/fixture.py"
+          python3 "$RUNNER_TEMP/fixture/$FIXTURE"
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
@@ -59,6 +66,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-build83-${{ matrix.suite }}
+          name: Maccy-build84-${{ matrix.suite }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

@@ -110,6 +110,23 @@ final class GroupPreviewMetadataQA: XCTestCase {
     capture("13-group-image-metadata-after-scroll")
   }
 
+  func testThreeMemberGroupShowsTheEntireImageRowAtLaunch() {
+    launch()
+    showGroup()
+    let panel = app.dialogs.firstMatch
+    let members = app.scrollViews["history-group-members"]
+    let member = row("组内图片样张")
+    XCTAssertTrue(member.waitForExistence(timeout: 5))
+    XCTAssertEqual(members.buttons.matching(identifier: "copy-history-item").count, 3)
+    print("QA-THREE-MEMBER-IMAGE panel=\(panel.frame) viewport=\(members.frame) row=\(member.frame)")
+    capture("17-three-member-image-initial-viewport")
+    XCTAssertTrue(members.frame.insetBy(dx: -1, dy: -1).contains(member.frame))
+    hover(member)
+    XCTAssertTrue(originalPane.waitForExistence(timeout: 5), app.debugDescription)
+    _ = readMetadata(count: "4", source: "Finder")
+    capture("18-three-member-image-selected")
+  }
+
   func testCompactMetadataDoesNotMoveTheMemberRows() {
     launch(compact: true)
     showGroup()
