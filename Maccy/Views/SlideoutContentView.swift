@@ -71,7 +71,8 @@ private struct GroupPreviewView: View {
 
       VStack(alignment: .leading, spacing: spacing) {
         header(titleHeight: titleLimit, stacksTools: stacksTools)
-        memberList(measuresContent: measureMembers).frame(height: listHeight)
+        memberList(measuresContent: measureMembers, showsInlineMove: !stacksTools)
+          .frame(height: listHeight)
         if !members.isEmpty {
           VStack(alignment: .leading, spacing: 0) {
             if let selectedMember {
@@ -93,15 +94,15 @@ private struct GroupPreviewView: View {
     .accessibilityIdentifier("history-group-sidebar")
   }
 
-  private func memberList(measuresContent: Bool) -> some View {
+  private func memberList(measuresContent: Bool, showsInlineMove: Bool) -> some View {
     ScrollViewReader { scroll in
       ScrollView {
         if measuresContent {
-          VStack(alignment: .leading, spacing: 0) { memberRows }
+          VStack(alignment: .leading, spacing: 0) { memberRows(showsInlineMove: showsInlineMove) }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { memberContentHeight = $0.rounded(.up) }
         } else {
-          LazyVStack(alignment: .leading, spacing: 0) { memberRows }
+          LazyVStack(alignment: .leading, spacing: 0) { memberRows(showsInlineMove: showsInlineMove) }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
@@ -119,7 +120,7 @@ private struct GroupPreviewView: View {
   }
 
   @ViewBuilder
-  private var memberRows: some View {
+  private func memberRows(showsInlineMove: Bool) -> some View {
     if members.isEmpty {
       Text("group_empty").foregroundStyle(.secondary)
     }
@@ -130,7 +131,8 @@ private struct GroupPreviewView: View {
         previous: index > 0 ? members[index - 1] : nil,
         next: index + 1 < members.count ? members[index + 1] : nil,
         index: index,
-        isGroupSidebarMember: true
+        isGroupSidebarMember: true,
+        showsInlineMove: showsInlineMove
       )
       .id(member.id)
     }
@@ -145,7 +147,7 @@ private struct GroupPreviewView: View {
     .frame(height: min(groupTitleHeight, titleHeight))
     .scrollBounceBehavior(.basedOnSize)
 
-    let tools = ToolbarView()
+    let tools = ToolbarView(showsGroupMove: stacksTools)
       .disabled(appState.renamingItem != nil)
       .frame(height: Popup.itemHeight)
 

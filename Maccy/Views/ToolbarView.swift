@@ -69,6 +69,7 @@ struct ToolbarView: View {
   @State private var editingItem: HistoryItemDecorator?
 
   @Namespace var unionNamespace
+  var showsGroupMove = false
 
   enum Section: Hashable {
     case itemOptions
@@ -157,6 +158,10 @@ struct ToolbarView: View {
         .shortcutKeyHelp(key: "EditItem", tableName: "PreviewItemView")
         .disabled(!editItemEnabled)
         .accessibilityIdentifier("edit-item")
+
+        if showsGroupMove, let item = appState.navigator.leadHistoryItem {
+          MoveToHistoryGroupMenu(item: item, iconOnly: true)
+        }
 
         ToolbarButton {
           appState.deleteSelection()

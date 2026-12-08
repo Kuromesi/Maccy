@@ -241,7 +241,8 @@ struct HistoryGroupEditView: View {
         let duplicateName = appState.history.groups.contains {
           $0 != action.renameTarget && $0.name == groupName
         }
-        Text(action.renameTarget == nil ? "group_new_title" : "group_rename_title").font(.headline)
+        let title: LocalizedStringKey = action.renameTarget == nil ? "group_new_title" : "group_rename_title"
+        Text(title).font(.headline)
         TextField("group_name", text: $name)
           .focused($isNameFocused)
           .accessibilityIdentifier("history-group-name")
