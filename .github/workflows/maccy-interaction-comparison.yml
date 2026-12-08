@@ -1,42 +1,43 @@
-name: Capture the Chinese Maccy popup
+name: Maccy group sidebar QA
 on:
   push:
-    branches: [test/group-screenshots-68]
+    branches: [test/group-sidebar-native]
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    name: Chinese Maccy screenshots on macOS
-    runs-on: macos-26-intel
-    timeout-minutes: 17
+    name: Native group sidebar on macOS 27
+    runs-on: xcode-27
+    timeout-minutes: 20
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      PRODUCT_SHA: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
+      PRODUCT_SHA: 9b2a6ed4a7f464f0b46ec9138750feb22f38b53d
     steps:
       - uses: actions/checkout@v4
-      - name: Capture the native app with a Chinese fixture
+      - name: Exercise the sidebar with a Chinese native fixture
         run: |
+          sw_vers
+          xcodebuild -version
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
           git fetch --depth=1 origin "$PRODUCT_SHA"
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
           python3 "$RUNNER_TEMP/fixture/fixture.py"
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' \
-            -derivedDataPath "$RUNNER_TEMP/group-search-68" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/GroupSearch.xcresult" \
-            -only-testing:MaccyUITests/ChineseGroupScreenshots test
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
+            -only-testing:MaccyUITests/GroupSidebarQA test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
-          if [ -d "$RUNNER_TEMP/GroupSearch.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/GroupSearch.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          if [ -d "$RUNNER_TEMP/Sidebar.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Sidebar.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-chinese-interaction-68
+          name: Maccy-group-sidebar-native
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error
