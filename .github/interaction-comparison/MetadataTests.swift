@@ -208,6 +208,77 @@ final class GroupPreviewMetadataQA: XCTestCase {
     capture("12-compact-alias-bottom-inset")
   }
 
+  func testNarrowLightSidebarWithLongFolderAndBottomPin() {
+    launchLight(narrow: true)
+    let recent = row(latest)
+    XCTAssertTrue(recent.waitForExistence(timeout: 6))
+    let pin = row("固定备忘")
+    XCTAssertTrue(pin.isHittable)
+    let heading = "常用命令 · 部署发布与回滚检查 · 跨项目维护手册 · 构建流程和线上巡检说明"
+    let folder = app.buttons.matching(identifier: "history-group-row")
+      .matching(NSPredicate(format: "label == %@", heading)).firstMatch
+    hover(folder)
+    let title = item("group-preview-name")
+    XCTAssertTrue(title.waitForExistence(timeout: 6), app.debugDescription)
+    let titleViewport = sidebar.scrollViews.containing(.any, identifier: "group-preview-name").firstMatch
+    let members = app.scrollViews["history-group-members"]
+    XCTAssertTrue(titleViewport.exists)
+    let member = row(short)
+    XCTAssertTrue(member.waitForExistence(timeout: 5))
+    let panelFrame = app.dialogs.firstMatch.frame
+    let pinFrame = pin.frame
+    let recentFrame = recent.frame
+    let memberFrame = member.frame
+    print("QA-LIGHT-NARROW panel=\(panelFrame) title=\(title.frame) title-viewport=\(titleViewport.frame) members=\(members.frame) member=\(memberFrame) recent=\(recentFrame) pin=\(pinFrame)")
+    capture("14-light-narrow-long-folder")
+    XCTAssertEqual(panelFrame.width, 530, accuracy: 1)
+    XCTAssertTrue(members.frame.insetBy(dx: -1, dy: -1).contains(memberFrame))
+    hover(member)
+    _ = readMetadata(count: "7", source: "Finder")
+    XCTAssertFalse(originalPane.exists)
+    XCTAssertTrue(recent.isHittable)
+    XCTAssertEqual(recent.frame, recentFrame)
+    XCTAssertEqual(pin.frame, pinFrame)
+    XCTAssertEqual(member.frame, memberFrame)
+    capture("15-light-narrow-long-folder-member")
+  }
+
+  func testLightGroupedMultilineAndFilePreview() {
+    launchLight(narrow: false)
+    showGroup()
+    let multiline = row("多行发布说明")
+    hover(multiline)
+    let source = "第一行：先核对构建号\n第二行：再检查发布记录\n第三行：确认回退方案"
+    let fullText = originalPane.staticTexts.matching(
+      NSPredicate(format: "label == %@ OR value == %@", source, source)
+    ).firstMatch
+    capture("16-light-multiline-preview")
+    XCTAssertTrue(fullText.waitForExistence(timeout: 5), app.debugDescription)
+    _ = readMetadata(count: "7", source: "Finder")
+
+    let file = row("团队说明文件")
+    hover(file)
+    let filename = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Maccy QA Notes.txt", "Maccy QA Notes.txt")
+    let previewFile = originalPane.staticTexts.matching(filename).firstMatch
+    capture("17-light-file-preview")
+    XCTAssertTrue(previewFile.waitForExistence(timeout: 5), app.debugDescription)
+    _ = readMetadata(count: "7", source: "Finder")
+    board.clearContents()
+    file.click()
+    let copied = NSPredicate { _, _ in
+      self.board.string(forType: .fileURL).flatMap(URL.init(string:))?.lastPathComponent == "Maccy QA Notes.txt"
+    }
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: copied, object: nil)], timeout: 5),
+                   .completed)
+  }
+
+  private func launchLight(narrow: Bool) {
+    continueAfterFailure = false
+    app.launchArguments = ["enable-testing", "metadata-fixture", "audit-light", "-AppleLanguages", "(zh-Hans)"]
+      + (narrow ? ["audit-narrow"] : [])
+    app.launch()
+  }
+
   private var sidebar: XCUIElement { item("history-group-sidebar") }
   private var originalPane: XCUIElement { item("history-group-member-preview") }
   private var metadata: XCUIElement { item("history-item-metadata") }

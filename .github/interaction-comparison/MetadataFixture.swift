@@ -5,25 +5,27 @@ extension AppDelegate {
   fileprivate func openMetadataFixture() {
     guard CommandLine.arguments.contains("metadata-fixture") else { return }
     let compact = CommandLine.arguments.contains("metadata-compact")
+    let lightAudit = CommandLine.arguments.contains("audit-light")
+    let narrowAudit = CommandLine.arguments.contains("audit-narrow")
 
     Task { @MainActor in
       do {
         let state = AppState.shared
-        let width: CGFloat = 450
-        let height: CGFloat = compact ? 209 : 430
-        let group = "元数据示例"
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let width: CGFloat = narrowAudit ? 330 : 450
+        let height: CGFloat = compact || narrowAudit ? 209 : 430
+        let group = narrowAudit ? "常用命令 · 部署发布与回滚检查 · 跨项目维护手册 · 构建流程和线上巡检说明" : "元数据示例"
+        NSApp.appearance = NSAppearance(named: lightAudit ? .aqua : .darkAqua)
         panel.appearance = NSApp.appearance
         Defaults[.ignoreEvents] = true
         Defaults[.pasteByDefault] = false
-        Defaults[.pinTo] = .top
+        Defaults[.pinTo] = narrowAudit ? .bottom : .top
         Defaults[.popupPosition] = .center
         Defaults[.showFooter] = true
         Defaults[.openPreviewAutomatically] = true
         Defaults[.previewDelay] = 300
         Defaults[.windowSize] = NSSize(width: width, height: height)
         state.preview.contentWidth = width
-        state.preview.slideoutWidth = 400
+        state.preview.slideoutWidth = narrowAudit ? 200 : 400
         try await state.history.load()
 
         let dates = ISO8601DateFormatter()
@@ -61,7 +63,15 @@ extension AppDelegate {
         try add("普通对照乙", stamp: withoutSource)
         try add("npm run dev", stamp: withSource, group: group)
         try add("git status --short --branch", stamp: withoutSource, group: group, alias: "检查发布分支")
-        if compact {
+        if lightAudit && !narrowAudit {
+          let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Maccy QA Notes.txt")
+          try Data("Maccy QA".utf8).write(to: file)
+          try add("组内文件", type: .fileURL, data: Data(file.absoluteString.utf8),
+                  stamp: withSource, group: group, alias: "团队说明文件")
+          try add("第一行：先核对构建号\n第二行：再检查发布记录\n第三行：确认回退方案",
+                  stamp: withSource, group: group, alias: "多行发布说明")
+        }
+        if compact || narrowAudit {
           let firstArchived = dates.date(from: "2020-04-02T12:00:00Z")!
           let lastArchived = dates.date(from: "2021-05-03T13:00:00Z")!
           for index in 1...18 {
@@ -81,6 +91,10 @@ extension AppDelegate {
         }
         let recentStamp = MetadataStamp(first: withSource.first, last: .now, count: withSource.count, source: withSource.source)
         try add("最近复制样例", stamp: compact ? recentStamp : nil)
+        if narrowAudit {
+          try add("固定备忘")
+          if let pinned = state.history.firstRecentItem { state.history.togglePin(pinned) }
+        }
         panel.open(height: height, at: .center)
       } catch {
         NSApp.presentError(error)
