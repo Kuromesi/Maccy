@@ -168,6 +168,56 @@ final class GroupLayout68Tests: XCTestCase {
     XCTAssertFalse(member.exists, "Right Arrow should still expand a nonempty folder")
   }
 
+  func testWindowResizeSurvivesPreviewAnimations() {
+    let app = launch("window-resize")
+    let panel = app.dialogs.firstMatch
+    let recent = item(latestTitle, in: app)
+    let show = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to show preview.")).firstMatch
+    let hide = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to hide preview.")).firstMatch
+
+    func waitForFrame(_ message: String, matching condition: @escaping (CGRect) -> Bool) {
+      let predicate = NSPredicate { _, _ in condition(panel.frame) }
+      let update = XCTNSPredicateExpectation(predicate: predicate, object: nil)
+      XCTAssertEqual(XCTWaiter.wait(for: [update], timeout: 5), .completed, "\(message). Frame: \(panel.frame)")
+    }
+
+    XCTAssertTrue(recent.waitForExistence(timeout: 8), app.debugDescription)
+    waitForFrame("The compact window starts at its configured height") { abs($0.height - 360) <= 1 }
+    let originalFrame = panel.frame
+    let bottomEdge = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+      .withOffset(CGVector(dx: 0, dy: -1))
+    bottomEdge.click(forDuration: 0.15, thenDragTo: bottomEdge.withOffset(CGVector(dx: 0, dy: 60)))
+    waitForFrame("Dragging the bottom edge must increase the height") { abs($0.height - 420) <= 2 }
+    let chosenFrame = panel.frame
+    XCTAssertEqual(chosenFrame.width, originalFrame.width, accuracy: 1)
+    XCTAssertEqual(chosenFrame.minY, originalFrame.minY, accuracy: 1)
+
+    let search = app.textFields.firstMatch
+    search.click()
+    search.typeText(latestTitle)
+    waitForFrame("A short search must leave space below the height limit") { $0.height < chosenFrame.height - 80 }
+    let filteredFrame = panel.frame
+    hover(recent)
+    XCTAssertTrue(show.waitForExistence(timeout: 5), app.debugDescription)
+    show.click()
+    waitForFrame("Preview must slide open while history is short") {
+      abs($0.width - chosenFrame.width - 230) <= 1
+    }
+    XCTAssertTrue(app.staticTexts[latestTitle].waitForExistence(timeout: 5))
+    hide.click()
+    waitForFrame("Preview must slide closed while history is short") {
+      abs($0.width - chosenFrame.width) <= 1
+    }
+
+    app.buttons["Clear search"].click()
+    XCTAssertTrue(folder("01 Commands", in: app).waitForExistence(timeout: 5))
+    waitForFrame("The full list must recover the height chosen by dragging") {
+      abs($0.height - chosenFrame.height) <= 1
+    }
+    print("QA71 height initial=\(originalFrame.height) dragged=\(chosenFrame.height) filtered=\(filteredFrame.height) restored=\(panel.frame.height)")
+    capture("10-user-height-after-preview", app)
+  }
+
   private func launch(_ option: String? = nil) -> XCUIApplication {
     continueAfterFailure = false
     app.launchArguments = ["enable-testing", "layout-fixture"] + (option.map { [$0] } ?? [])

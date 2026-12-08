@@ -4,7 +4,8 @@ import AppKit
 extension AppDelegate {
   fileprivate func openLayoutFixture() {
     guard CommandLine.arguments.contains("layout-fixture") else { return }
-    let compact = CommandLine.arguments.contains("compact-layout")
+    let checkResize = CommandLine.arguments.contains("window-resize")
+    let compact = checkResize || CommandLine.arguments.contains("compact-layout")
     let imageRecent = CommandLine.arguments.contains("image-recent")
     Task { @MainActor in
       do {
@@ -15,7 +16,7 @@ extension AppDelegate {
         Defaults[.pasteByDefault] = false
         Defaults[.popupPosition] = .center
         Defaults[.previewDelay] = 250
-        Defaults[.openPreviewAutomatically] = true
+        Defaults[.openPreviewAutomatically] = !checkResize
         Defaults[.pinTo] = .top
         Defaults[.showFooter] = true
         Defaults[.windowSize] = NSSize(width: width, height: height)
