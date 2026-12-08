@@ -93,7 +93,10 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertTrue(originalPane.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertEqual(readMetadata(count: "4", source: "Finder"), ordinary)
     let screenshot = originalPane.screenshot().pngRepresentation
-    XCTAssertGreaterThan(try paintedImagePixels(screenshot), 100)
+    let pixels = try paintedImagePixels(screenshot)
+    let thumbnailPixels = try paintedImagePixels(member.screenshot().pngRepresentation)
+    print("QA-ORIGINAL-IMAGE preview-pixels=\(pixels) thumbnail-pixels=\(thumbnailPixels)")
+    XCTAssertGreaterThan(pixels, thumbnailPixels)
     capture("06-group-image-original-and-metadata")
 
     let scroll = app.scrollViews.containing(.any, identifier: "history-item-metadata").firstMatch
@@ -232,9 +235,16 @@ final class GroupPreviewMetadataQA: XCTestCase {
     print("QA-LIGHT-NARROW panel=\(panelFrame) title=\(title.frame) title-viewport=\(titleViewport.frame) members=\(members.frame) member=\(memberFrame) recent=\(recentFrame) pin=\(pinFrame)")
     capture("14-light-narrow-long-folder")
     XCTAssertEqual(panelFrame.width, 530, accuracy: 1)
+    XCTAssertGreaterThan(title.frame.width, 100)
+    XCTAssertLessThan(title.frame.height, 200)
     XCTAssertTrue(members.frame.insetBy(dx: -1, dy: -1).contains(memberFrame))
     hover(member)
-    _ = readMetadata(count: "7", source: "Finder")
+    let fields = readMetadata(count: "7", source: "Finder")
+    XCTAssertTrue(fields.contains { $0.contains("2024") && $0.contains("9:05") }, fields.description)
+    XCTAssertTrue(fields.contains { $0.contains("2026") && $0.contains("2:20") }, fields.description)
+    let edit = app.buttons["edit-item"]
+    XCTAssertTrue(edit.exists)
+    XCTAssertGreaterThanOrEqual(edit.frame.minY, titleViewport.frame.maxY - 1)
     XCTAssertFalse(originalPane.exists)
     XCTAssertTrue(recent.isHittable)
     XCTAssertEqual(recent.frame, recentFrame)
@@ -276,16 +286,17 @@ final class GroupPreviewMetadataQA: XCTestCase {
     launchLight(narrow: false)
     showGroup()
     let upper = row("多行发布说明")
-    let file = row("团队说明文件")
+    let lower = row(alias)
     hover(upper)
     XCTAssertTrue(originalPane.waitForExistence(timeout: 5))
     XCTAssertTrue(upper.isSelected)
     let panel = app.dialogs.firstMatch
     let firstRow = upper.frame
-    let nextRow = file.frame
+    let nextRow = lower.frame
     let details = originalPane.frame
     let x = firstRow.midX
     XCTAssertTrue((nextRow.minX...nextRow.maxX).contains(x))
+    XCTAssertGreaterThanOrEqual(nextRow.minY, firstRow.maxY)
     XCTAssertGreaterThan(details.midY, nextRow.maxY)
     capture("18-details-before-moving-pointer")
 
@@ -295,11 +306,26 @@ final class GroupPreviewMetadataQA: XCTestCase {
     print("QA-DETAILS-POINTER upper=\(firstRow) intermediate=\(nextRow) destination=\(destination.screenPoint) still-selected=\(upper.isSelected)")
     capture("19-details-after-moving-pointer")
     XCTAssertTrue(upper.isSelected, "The active member changes while moving straight from its row into its details")
+    hover(lower)
+    XCTAssertTrue(lower.isSelected)
   }
 
-  private func launchLight(narrow: Bool) {
+  func testNarrowDatesKeepLabelAndTimestampTogetherInEnglish() {
+    launchLight(narrow: true, language: "en")
+    showGroup(named: "常用命令 · 部署发布与回滚检查 · 跨项目维护手册 · 构建流程和线上巡检说明")
+    hover(row(short))
+    XCTAssertTrue(metadataCount("7").waitForExistence(timeout: 5))
+    let fields = metadata.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
+    XCTAssertTrue(fields.contains("First copy time:"), fields.description)
+    XCTAssertTrue(fields.contains("Last copy time:"), fields.description)
+    XCTAssertTrue(fields.contains { $0.contains("2024") && $0.contains("9:05") && $0.contains("AM") }, fields.description)
+    XCTAssertTrue(fields.contains { $0.contains("2026") && $0.contains("2:20") && $0.contains("PM") }, fields.description)
+    capture("20-light-narrow-time-in-english")
+  }
+
+  private func launchLight(narrow: Bool, language: String = "zh-Hans") {
     continueAfterFailure = false
-    app.launchArguments = ["enable-testing", "metadata-fixture", "audit-light", "-AppleLanguages", "(zh-Hans)"]
+    app.launchArguments = ["enable-testing", "metadata-fixture", "audit-light", "-AppleLanguages", "(\(language))"]
       + (narrow ? ["audit-narrow"] : [])
     app.launch()
   }
@@ -353,9 +379,9 @@ final class GroupPreviewMetadataQA: XCTestCase {
     app.launch()
   }
 
-  private func showGroup() {
+  private func showGroup(named name: String? = nil) {
     let groupRow = app.buttons.matching(identifier: "history-group-row")
-      .matching(NSPredicate(format: "label == %@", group)).firstMatch
+      .matching(NSPredicate(format: "label == %@", name ?? group)).firstMatch
     hover(groupRow)
     XCTAssertTrue(sidebar.waitForExistence(timeout: 6), app.debugDescription)
   }
