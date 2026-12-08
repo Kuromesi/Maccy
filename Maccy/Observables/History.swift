@@ -474,6 +474,68 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func createGroup(named name: String) throws -> HistoryGroup {
+    guard !groups.contains(where: { $0.name == name }) else { throw HistoryGroupNameError.duplicate }
+
+    let context = Storage.shared.context
+    let group = HistoryGroup(name: name)
+    try context.transaction { context.insert(group) }
+    registerGroup(group)
+    refreshVisibleItems()
+    return group
+  }
+
+  @MainActor
+  func renameGroup(_ group: HistoryGroup, to name: String) throws {
+    guard !groups.contains(where: { $0 != group && $0.name == name }) else {
+      throw HistoryGroupNameError.duplicate
+    }
+    try Storage.shared.context.transaction { group.name = name }
+    groups.sort { $0.name < $1.name }
+    refreshVisibleItems()
+  }
+
+  @MainActor
+  func dissolveGroup(_ group: HistoryGroup) throws {
+    let navigator = AppState.shared.navigator
+    let wasSelected = navigator.selectedGroup == group
+    let wasExpanded = expandedGroup == group
+    let remainingGroups = groups.filter { $0 != group }
+    let movedItems = storedItems.filter { $0.item.group == group }
+    let context = Storage.shared.context
+    try context.transaction {
+      for item in movedItems { item.item.group = nil }
+      context.delete(group)
+    }
+    groups = remainingGroups
+    if wasExpanded { expandedGroup = nil }
+    refreshVisibleItems()
+    if wasSelected { navigator.selectInitialRow() }
+  }
+
+  @MainActor
+  func revealGroup(_ group: HistoryGroup, selecting item: HistoryItemDecorator?) {
+    if isFiltered {
+      searchQuery = ""
+      throttler.cancel()
+      updateSearchResults()
+    }
+    let state = AppState.shared
+    if let item {
+      state.navigator.select(item: item)
+    } else {
+      state.navigator.selectGroup(group)
+    }
+    state.navigator.scrollTarget = group.rowID
+    if !state.preview.state.isOpen { state.preview.togglePreview() }
+  }
+
+  private func registerGroup(_ group: HistoryGroup) {
+    groups.append(group)
+    groups.sort { $0.name < $1.name }
+  }
+
+  @MainActor
   func move(_ item: HistoryItemDecorator, toGroupNamed name: String?) throws {
     guard firstStoredItem(where: { $0.item == item.item }) != nil else {
       throw CocoaError(.managedObjectReferentialIntegrity, userInfo: [
@@ -489,10 +551,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
       item.item.group = destination
     }
-    if let destination, existing == nil {
-      groups.append(destination)
-      groups.sort { $0.name < $1.name }
-    }
+    if let destination, existing == nil { registerGroup(destination) }
     if let destination {
       expandedGroup = destination
     }

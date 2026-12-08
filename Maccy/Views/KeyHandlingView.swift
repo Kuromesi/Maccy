@@ -157,6 +157,9 @@ struct KeyHandlingView<Content: View>: View {
           guard NSApp.characterPickerWindow == nil else { return .ignored }
           let direction: SlideoutPlacement = chord == .moveLeft ? .left : .right
           return appState.navigator.moveHorizontally(toward: direction) ? .handled : .ignored
+        case .createGroup:
+          appState.editGroup(.create(moving: nil))
+          return .handled
         case .renameItem:
           guard let item = appState.navigator.leadHistoryItem, item.item.group != nil else { return .ignored }
           appState.startRenaming(item)

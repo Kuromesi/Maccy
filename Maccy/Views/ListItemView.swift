@@ -2,11 +2,11 @@ import Defaults
 import SwiftUI
 
 extension HorizontalAlignment {
-  private enum RenameColumn: AlignmentID {
+  private enum GroupActionColumn: AlignmentID {
     static func defaultValue(in dimensions: ViewDimensions) -> CGFloat { dimensions[HorizontalAlignment.center] }
   }
 
-  static let renameColumn = HorizontalAlignment(RenameColumn.self)
+  static let groupActionColumn = HorizontalAlignment(GroupActionColumn.self)
 }
 
 enum SelectionAppearance {
@@ -49,7 +49,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var help: LocalizedStringKey?
   var selectionAppearance: SelectionAppearance = .none
   var showTitleWithImage = false
-  var reservesRenameButton = false
+  var groupActionCount = 0
   var isGroupSidebarMember = false
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
@@ -102,10 +102,10 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
       Spacer()
 
-      if reservesRenameButton {
+      if groupActionCount > 0 {
         Color.clear
-          .frame(width: Popup.itemHeight, height: Popup.itemHeight)
-          .alignmentGuide(.renameColumn) { $0[HorizontalAlignment.center] }
+          .frame(width: Popup.itemHeight * CGFloat(groupActionCount), height: Popup.itemHeight)
+          .alignmentGuide(.groupActionColumn) { $0[HorizontalAlignment.center] }
       }
 
       HStack(spacing: 5) {

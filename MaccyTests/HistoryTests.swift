@@ -112,6 +112,50 @@ extension SharedStateTests {
       #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
     }
 
+    @Test("Folder edits preserve clipboard entries, aliases, and pins")
+    func groupManagementPreservesEntries() async throws {
+      let group = try history.createGroup(named: "Release notes")
+      let other = try history.createGroup(named: "Reference folder")
+      let reloadedHistory = History()
+      try await reloadedHistory.load()
+      let emptyGroup = try #require(reloadedHistory.groups.first { $0.name == "Release notes" })
+      #expect(reloadedHistory.scrollRows.contains(.group(emptyGroup, count: 0)))
+      #expect(throws: HistoryGroupNameError.self) {
+        try history.createGroup(named: other.name)
+      }
+
+      let pinned = history.add(historyItem("Pinned reference"))
+      let snippet = history.add(historyItem("git log -1"))
+      history.togglePin(pinned)
+      let shortcut = try #require(pinned.item.pin)
+      try history.move(pinned, toGroupNamed: group.name)
+      try history.move(snippet, toGroupNamed: group.name)
+      try history.rename(snippet, to: "Latest commit")
+      #expect(throws: HistoryGroupNameError.self) {
+        try history.renameGroup(group, to: other.name)
+      }
+      #expect(group.name == "Release notes")
+      try history.renameGroup(group, to: "Build notes")
+      #expect(history.scrollRows.contains(.group(group, count: 2)))
+      #expect(snippet.item.group?.name == "Build notes")
+
+      AppState.shared.navigator.selectGroup(group)
+      try history.dissolveGroup(group)
+      #expect(history.expandedGroup == nil)
+      #expect(AppState.shared.navigator.selectedGroup == nil)
+      #expect(history.visiblePins.contains(pinned))
+      #expect(history.scrollRows.compactMap(\.entry).contains(snippet))
+
+      try await reloadedHistory.load()
+      #expect(!reloadedHistory.groups.contains { $0.name == "Build notes" || $0.name == "Release notes" })
+      #expect(reloadedHistory.groups.contains { $0.name == "Reference folder" })
+      let released = try #require(reloadedHistory.unpinnedItems.first { $0.title == "Latest commit" })
+      #expect(released.item.group == nil)
+      #expect(released.text == "git log -1")
+      #expect(reloadedHistory.visiblePins.first { $0.item.text == "Pinned reference" }?.item.pin == shortcut)
+      try history.dissolveGroup(other)
+    }
+
     @Test("A saved collapse preference does not hide stored folders")
     func savedCollapsePreferenceDoesNotHideGroups() async throws {
       let snippet = history.add(historyItem("git status"))

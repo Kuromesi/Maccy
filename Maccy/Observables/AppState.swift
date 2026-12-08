@@ -18,7 +18,7 @@ class AppState: Sendable {
   var preview: SlideoutController
 
   var isEditingItem: Bool = false
-  var newGroupItem: HistoryItemDecorator?
+  var groupEdit: HistoryGroupEdit?
   private(set) var renamingItem: HistoryItemDecorator?
   var editingText: Bool { isEditingItem || renamingItem != nil }
   var suppressPopupAutoClose: Bool {
@@ -82,6 +82,12 @@ class AppState: Sendable {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
     }
+  }
+
+  func editGroup(_ action: HistoryGroupEdit.Action) {
+    isEditingItem = true
+    preview.cancelAutoOpen()
+    groupEdit = HistoryGroupEdit(action: action)
   }
 
   func startRenaming(_ item: HistoryItemDecorator) {

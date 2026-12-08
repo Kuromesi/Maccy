@@ -11,6 +11,12 @@ final class HistoryGroup {
   }
 }
 
+enum HistoryGroupNameError: LocalizedError {
+  case duplicate
+
+  var errorDescription: String? { String(localized: "group_name_exists") }
+}
+
 enum HistoryRow: Identifiable, Equatable {
   case item(HistoryItemDecorator)
   case group(HistoryGroup, count: Int)

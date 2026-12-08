@@ -121,7 +121,7 @@ private struct GroupPreviewView: View {
   @ViewBuilder
   private var memberRows: some View {
     if members.isEmpty {
-      Text("group_empty_hint").foregroundStyle(.secondary)
+      Text("group_empty").foregroundStyle(.secondary)
     }
 
     EnumeratedForEach(data: members) { member, index in

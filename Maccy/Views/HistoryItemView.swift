@@ -47,21 +47,26 @@ struct HistoryItemView: View {
     if appState.renamingItem == item {
       HistoryItemRenameView(item: item)
     } else {
-      ZStack(alignment: Alignment(horizontal: .renameColumn, vertical: .center)) {
+      ZStack(alignment: Alignment(horizontal: .groupActionColumn, vertical: .center)) {
         copyButton
-        if item.item.group != nil && item.isSelected {
-          Button {
-            appState.startRenaming(item)
-          } label: {
-            Image(systemName: "pencil")
-              .frame(width: Popup.itemHeight, height: Popup.itemHeight)
-              .contentShape(Rectangle())
+        if item.isSelected {
+          HStack(spacing: 0) {
+            if item.item.group != nil {
+              Button {
+                appState.startRenaming(item)
+              } label: {
+                Image(systemName: "pencil")
+                  .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .help(Text("group_rename"))
+              .accessibilityLabel(Text("group_rename"))
+              .accessibilityIdentifier("history-item-rename")
+            }
+            MoveToHistoryGroupMenu(item: item, iconOnly: true)
           }
-          .buttonStyle(.plain)
           .foregroundStyle(.white)
-          .help(Text("group_rename"))
-          .accessibilityLabel(Text("group_rename"))
-          .accessibilityIdentifier("history-item-rename")
         }
       }
       .disabled(appState.renamingItem != nil)
@@ -92,7 +97,7 @@ struct HistoryItemView: View {
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
       showTitleWithImage: item.item.alias != nil || item.searchContext != nil,
-      reservesRenameButton: item.item.group != nil,
+      groupActionCount: item.item.group == nil ? 1 : 2,
       isGroupSidebarMember: isGroupSidebarMember,
       accessibilityLabel: item.accessibilityLabel
     ) {

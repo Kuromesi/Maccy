@@ -5,6 +5,7 @@ struct ContentView: View {
   @State private var appState = AppState.shared
   @State private var modifierFlags = ModifierFlags()
   @State private var scenePhase: ScenePhase = .background
+  @State private var groupToReveal: (HistoryGroup, HistoryItemDecorator?)?
 
   @FocusState private var searchFocused: Bool
 
@@ -59,8 +60,10 @@ struct ContentView: View {
       }
     }
     .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)
-    .sheet(item: $appState.newGroupItem, onDismiss: { appState.isEditingItem = false }) { item in
-      NewHistoryGroupView(item: item)
+    .sheet(item: $appState.groupEdit, onDismiss: finishGroupEdit) { edit in
+      HistoryGroupEditView(action: edit.action) { group, item in
+        groupToReveal = (group, item)
+      }
     }
     .environment(appState)
     .environment(modifierFlags)
@@ -86,6 +89,14 @@ struct ContentView: View {
          window.identifier == NSUserInterfaceItemIdentifier(bundleIdentifier) {
         scenePhase = .background
       }
+    }
+  }
+
+  private func finishGroupEdit() {
+    appState.isEditingItem = false
+    if let (group, item) = groupToReveal {
+      groupToReveal = nil
+      appState.history.revealGroup(group, selecting: item)
     }
   }
 }

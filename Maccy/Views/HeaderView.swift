@@ -24,6 +24,21 @@ struct HeaderView: View {
         .accessibilityHidden(!appState.searchVisible)
 
         ToolbarButton {
+          appState.editGroup(.create(moving: nil))
+        } label: {
+          ViewThatFits(in: .horizontal) {
+            Label("group_new_title", systemImage: "folder.badge.plus").fixedSize()
+            Image(systemName: "folder.badge.plus")
+          }
+          .padding(.horizontal, 5)
+          .frame(height: 23)
+          .contentShape(Rectangle())
+        }
+        .help(Text("group_new_help"))
+        .accessibilityLabel(Text("group_new_title"))
+        .accessibilityIdentifier("history-create-group")
+
+        ToolbarButton {
           controller.togglePreview()
         } label: {
           Image(

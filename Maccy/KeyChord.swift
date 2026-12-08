@@ -41,6 +41,7 @@ enum KeyChord: CaseIterable {
   case moveRight
   case moveLeft
   case renameItem
+  case createGroup
   case close
   case togglePreview
   case unknown
@@ -134,6 +135,8 @@ enum KeyChord: CaseIterable {
       self = .moveLeft
     case (.f2, []):
       self = .renameItem
+    case (.n, [.command, .shift]):
+      self = .createGroup
     case (_, _) where !modifierFlags.isDisjoint(with: [.command, .control, .option]):
       self = .ignored
     default:
