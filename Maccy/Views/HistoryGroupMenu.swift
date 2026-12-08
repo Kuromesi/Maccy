@@ -37,12 +37,13 @@ struct HistoryGroupRow: View {
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
     .onMouseMove {
-      guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
+      guard NSApp.currentEvent?.type != .scrollWheel, !appState.editingText, !appState.navigator.isDragAndDropInProgress,
             !appState.navigator.isMultiSelectInProgress else { return }
       appState.navigator.isKeyboardNavigating = false
       if appState.navigator.selectedGroup == group && appState.preview.state.isOpen {
         appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
-      } else if appState.navigator.pointerIsHeadingToPreview {
+      } else if (appState.preview.state.isOpen && appState.history.expandedGroup != nil)
+                  || appState.navigator.pointerIsHeadingToPreview {
         hoverPending = true
       } else {
         hoverPending = false
@@ -55,7 +56,9 @@ struct HistoryGroupRow: View {
     }
     .task(id: hoverPending) {
       guard hoverPending else { return }
-      try? await Task.sleep(for: .milliseconds(180))
+      // Keep the current folder while scrolling past other folders in the main list.
+      let delay = appState.history.expandedGroup == nil ? 180 : 300
+      try? await Task.sleep(for: .milliseconds(delay))
       guard !Task.isCancelled, !appState.editingText else { return }
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
