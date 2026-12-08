@@ -1,21 +1,21 @@
-name: Maccy Build 85 native sidebar layout
+name: Maccy Build 86 native folder management
 on:
   push:
-    branches: [test/sidebar-layout-85]
+    branches: [test/group-management-86]
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    name: Native light appearance on macOS 27
+    name: Native group interaction on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 2dac4fc9450c72bb6a749924360abd717a3ef173
+      PRODUCT_SHA: b4e4b58737282be2878fe465856217d6720b804c
     steps:
       - uses: actions/checkout@v4
-      - name: Exercise narrow and light previews with synthetic data
+      - name: Exercise native folder controls with synthetic data
         run: |
           sw_vers
           xcodebuild -version
@@ -30,10 +30,10 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testPointerPathIntoSelectedMembersDetails \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testNarrowLightSidebarWithLongFolderAndBottomPin \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testNarrowDatesKeepLabelAndTimestampTogetherInEnglish \
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCreateEmptyGroupThenRenameThroughFolderMenu \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testGroupedImageUsesSameMetadataAndShowsOriginal \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testLightGroupedMultilineAndFilePreview test
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testMoveAndDissolveKeepClipboardAndOriginal \
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testSmallestHeaderKeepsSearchUsable test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-Build85-sidebar-layout
+          name: Maccy-Build86-group-management
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error

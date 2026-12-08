@@ -7,11 +7,12 @@ extension AppDelegate {
     let compact = CommandLine.arguments.contains("metadata-compact")
     let lightAudit = CommandLine.arguments.contains("audit-light")
     let narrowAudit = CommandLine.arguments.contains("audit-narrow")
+    let smallestWidth = CommandLine.arguments.contains("audit-smallest")
 
     Task { @MainActor in
       do {
         let state = AppState.shared
-        let width: CGFloat = narrowAudit ? 330 : 450
+        let width: CGFloat = smallestWidth ? 200 : (narrowAudit ? 330 : 450)
         let height: CGFloat = compact || narrowAudit ? 209 : 430
         let group = narrowAudit ? "常用命令 · 部署发布与回滚检查 · 跨项目维护手册 · 构建流程和线上巡检说明" : "元数据示例"
         NSApp.appearance = NSAppearance(named: lightAudit ? .aqua : .darkAqua)

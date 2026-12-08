@@ -333,6 +333,163 @@ final class GroupPreviewMetadataQA: XCTestCase {
     capture("20-light-narrow-time-in-english")
   }
 
+  func testCreateEmptyGroupThenRenameThroughFolderMenu() {
+    launchLight(narrow: false)
+    let create = app.buttons["history-create-group"]
+    let field = app.textFields["history-group-name"]
+    let save = app.buttons["history-group-save"]
+    let search = app.textFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 6))
+    search.click()
+    search.typeText("npm run")
+    XCTAssertTrue(row(short).waitForExistence(timeout: 6))
+    XCTAssertTrue(folder(group).waitForNonExistence(timeout: 6))
+    create.click()
+    XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+    app.typeText("Release QA")
+    XCTAssertEqual(field.value as? String, "Release QA")
+    app.typeKey(.return, modifierFlags: [])
+    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(sidebar.staticTexts["空分组"].waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(folder("Release QA").exists)
+    XCTAssertEqual(search.value as? String, "")
+    capture("21-create-empty-group")
+
+    app.typeKey("n", modifierFlags: [.command, .shift])
+    XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+    field.typeText("Release QB")
+    save.click()
+    XCTAssertTrue(folder("Release QB").waitForExistence(timeout: 5))
+
+    let target = folder("Release QA")
+    hover(target)
+    openFolderMenu(for: target)
+    let rename = app.menuItems["重命名分组…"].firstMatch
+    XCTAssertTrue(rename.waitForExistence(timeout: 5), app.debugDescription)
+    let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    screenshot.name = "22-group-actions-menu"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+    rename.click()
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Release QA")
+    field.typeKey("a", modifierFlags: [.command])
+    field.typeText("Release QB")
+    XCTAssertTrue(app.staticTexts["已有同名分组。"].waitForExistence(timeout: 5))
+    XCTAssertFalse(save.isEnabled)
+    field.typeKey("a", modifierFlags: [.command])
+    field.typeText("Published Notes")
+    save.click()
+    XCTAssertTrue(folder("Published Notes").waitForExistence(timeout: 5))
+    XCTAssertFalse(target.exists)
+    XCTAssertTrue(folder("Release QB").exists)
+    XCTAssertTrue(row(latest).isHittable)
+  }
+
+  func testMoveAndDissolveKeepClipboardAndOriginal() {
+    launch()
+    let recent = row(latest)
+    hover(recent)
+    let sentinel = "Unmodified clipboard " + UUID().uuidString
+    board.clearContents()
+    XCTAssertTrue(board.setString(sentinel, forType: .string))
+    let move = item("history-item-move-group")
+    XCTAssertTrue(move.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(recent.frame.insetBy(dx: -1, dy: -1).contains(move.frame))
+    clickCenter(move)
+    let destination = app.menuItems[group].firstMatch
+    XCTAssertTrue(destination.waitForExistence(timeout: 5), app.debugDescription)
+    destination.click()
+    XCTAssertTrue(sidebar.waitForExistence(timeout: 5), app.debugDescription)
+    let moved = sidebar.buttons.matching(identifier: "copy-history-item")
+      .matching(NSPredicate(format: "label BEGINSWITH %@", latest)).firstMatch
+    XCTAssertTrue(moved.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertEqual(board.string(forType: .string), sentinel)
+    hover(moved)
+    XCTAssertTrue(move.waitForExistence(timeout: 5), app.debugDescription)
+    clickCenter(move)
+    let selected = app.menuItems[group].firstMatch
+    let back = app.menuItems["移回主列表"].firstMatch
+    XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(selected.isEnabled)
+    back.click()
+    XCTAssertTrue(recent.waitForExistence(timeout: 5))
+    XCTAssertTrue(moved.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(board.string(forType: .string), sentinel)
+
+    folder(group).rightClick()
+    let dissolve = app.menuItems["解散分组…"].firstMatch
+    XCTAssertTrue(dissolve.waitForExistence(timeout: 5), app.debugDescription)
+    dissolve.click()
+    let confirm = app.buttons["history-group-dissolve"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(folder(group).exists)
+
+    hover(folder(group))
+    openFolderMenu(for: folder(group))
+    XCTAssertTrue(dissolve.waitForExistence(timeout: 5))
+    dissolve.click()
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    capture("23-confirm-dissolve")
+    confirm.click()
+    XCTAssertTrue(folder(group).waitForNonExistence(timeout: 5))
+    XCTAssertTrue(recent.isHittable)
+    let returnedAlias = row(alias)
+    hover(returnedAlias)
+    XCTAssertEqual(board.string(forType: .string), sentinel)
+    capture("24-released-members")
+    returnedAlias.click()
+    let copiedOriginal = NSPredicate { _, _ in self.board.string(forType: .string) == self.original }
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: copiedOriginal, object: nil)], timeout: 5),
+                   .completed)
+  }
+
+  func testSmallestHeaderKeepsSearchUsable() {
+    continueAfterFailure = false
+    app.launchArguments = [
+      "enable-testing", "metadata-fixture", "audit-light", "audit-narrow", "audit-smallest", "-AppleLanguages", "(en)"
+    ]
+    app.launch()
+    let create = app.buttons["history-create-group"]
+    let search = app.textFields.firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 6))
+    XCTAssertTrue(search.isHittable)
+    XCTAssertTrue(create.isHittable)
+    XCTAssertGreaterThanOrEqual(search.frame.width, 20)
+    XCTAssertLessThanOrEqual(search.frame.maxX, create.frame.minX)
+    capture("25-minimum-width-header")
+    search.click()
+    search.typeText("npm")
+    XCTAssertTrue(row(short).waitForExistence(timeout: 5))
+    create.click()
+    XCTAssertTrue(app.textFields["history-group-name"].waitForExistence(timeout: 5))
+  }
+
+  private func folder(_ name: String) -> XCUIElement {
+    app.buttons.matching(identifier: "history-group-row")
+      .matching(NSPredicate(format: "label == %@", name)).firstMatch
+  }
+
+  private func openFolderMenu(for folder: XCUIElement) {
+    let frame = folder.frame
+    let matches = app.descendants(matching: .any).matching(identifier: "history-group-actions").allElementsBoundByIndex
+    guard let control = matches.first(where: { abs($0.frame.midY - frame.midY) < 3 && $0.frame.midX > frame.midX }) else {
+      XCTFail("Action button missing for folder: \(folder.label)")
+      return
+    }
+    clickCenter(control)
+  }
+
+  private func clickCenter(_ element: XCUIElement) {
+    let panel = app.dialogs.firstMatch
+    let control = element.frame
+    XCTAssertTrue(panel.frame.contains(control))
+    panel.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: control.midX - panel.frame.minX, dy: control.midY - panel.frame.minY)).click()
+  }
+
   private func assertCompactCopyCountVisible(in panel: CGRect) {
     let count = metadataCount("7").frame
     let viewport = app.scrollViews.containing(.any, identifier: "history-item-metadata").firstMatch
