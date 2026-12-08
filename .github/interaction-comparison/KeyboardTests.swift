@@ -6,6 +6,7 @@ final class GroupKeyboardQA82: XCTestCase {
   private let app = XCUIApplication()
   private let board = NSPasteboard(name: .init("org.maccy.GroupKeyboardQA82"))
   private let original = "git status --short"
+  private let pinned = "Pinned deployment command"
   private let recent = "Latest ordinary example"
   private let sentinel = "Independent clipboard sentinel"
 
@@ -22,21 +23,33 @@ final class GroupKeyboardQA82: XCTestCase {
     try await super.tearDown()
   }
 
-  func testClosingSidebarKeepsReturnFromCopyingHiddenMember() {
+  func testClosingSidebarRestoresFolderFocusAndReturnReopensIt() {
     launch()
     enterGroup()
-    app.typeKey(.space, modifierFlags: [.control])
-    XCTAssertTrue(sidebar.waitForNonExistence(timeout: 5), app.debugDescription)
-    XCTAssertTrue(folder.exists)
-    XCTAssertFalse(row(original).exists)
-    capture("closed-sidebar-before-Return")
-
     let count = resetClipboard()
-    app.typeKey(.return, modifierFlags: [])
+    closeSidebar()
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertFalse(row(original).exists)
+    capture("closed-sidebar-parent-selected")
+
+    openSelectedFolder()
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertTrue(row(original).waitForExistence(timeout: 5), app.debugDescription)
     assertClipboardUnchanged(since: count, action: "Return after closing the sidebar")
+    capture("return-reopens-folder")
+
+    selectFirstMember()
+    closeSidebar()
+    app.typeKey(.downArrow, modifierFlags: [])
+    XCTAssertTrue(row(recent).isSelected, app.debugDescription)
+    XCTAssertFalse(sidebar.exists)
+    XCTAssertEqual(board.changeCount, count)
+    capture("down-selects-recent-after-close")
+    app.typeKey("1", modifierFlags: [.command])
+    assertCopied(recent, since: count, action: "Command-1 on the recent item after closing the sidebar")
   }
 
-  func testFolderNumbersDoNotCopyBeforeSidebarIsShown() {
+  func testGroupNumberCopiesOnlyWhileMemberIsVisible() {
     launch()
     highlightFolder()
     XCTAssertFalse(sidebar.exists)
@@ -46,6 +59,33 @@ final class GroupKeyboardQA82: XCTestCase {
     let count = resetClipboard()
     app.typeKey("2", modifierFlags: [.command])
     assertClipboardUnchanged(since: count, action: "Command-2 while the group member is hidden")
+    XCTAssertFalse(sidebar.exists)
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+
+    openSelectedFolder()
+    XCTAssertTrue(row(original).waitForExistence(timeout: 5), app.debugDescription)
+    capture("visible-member-with-group-number")
+    app.typeKey("2", modifierFlags: [.command])
+    assertCopied(original, since: count, action: "Command-2 with the group member visible")
+  }
+
+  func testGroupedPinKeyCopiesOnlyWhileMemberIsVisible() {
+    launch(withPinnedMember: true)
+    highlightFolder()
+    XCTAssertFalse(sidebar.exists)
+    XCTAssertFalse(row(pinned).exists)
+
+    let count = resetClipboard()
+    app.typeKey("k", modifierFlags: [.command])
+    assertClipboardUnchanged(since: count, action: "Command-K while the pinned member is hidden")
+    XCTAssertFalse(sidebar.exists)
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+
+    openSelectedFolder()
+    XCTAssertTrue(row(pinned).waitForExistence(timeout: 5), app.debugDescription)
+    capture("visible-member-with-pin-key")
+    app.typeKey("k", modifierFlags: [.command])
+    assertCopied(pinned, since: count, action: "Command-K with the pinned member visible")
   }
 
   func testF2AndSearchShortcutPreserveOriginal() {
@@ -72,11 +112,7 @@ final class GroupKeyboardQA82: XCTestCase {
     assertResult("Working tree", shows: original)
     let count = resetClipboard()
     app.typeKey("1", modifierFlags: [.command])
-    let copied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      self.board.string(forType: .string) == self.original
-    }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 4), .completed, clipboardDescription(count))
-    XCTAssertGreaterThan(board.changeCount, count)
+    assertCopied(original, since: count, action: "Command-1 after searching the original content")
   }
 
   func testCreateFolderAndMoveMemberToExistingFolder() {
@@ -108,9 +144,10 @@ final class GroupKeyboardQA82: XCTestCase {
     XCTAssertTrue(row(recent).waitForNonExistence(timeout: 5), app.debugDescription)
   }
 
-  private func launch() {
+  private func launch(withPinnedMember: Bool = false) {
     continueAfterFailure = false
     app.launchArguments = ["enable-testing", "keyboard-fixture-82", "-AppleLanguages", "(en)"]
+    if withPinnedMember { app.launchArguments.append("keyboard-fixture-pinned-member") }
     app.launch()
     XCTAssertTrue(row(recent).waitForExistence(timeout: 8), app.debugDescription)
   }
@@ -123,8 +160,21 @@ final class GroupKeyboardQA82: XCTestCase {
 
   private func enterGroup() {
     highlightFolder()
+    openSelectedFolder()
+    selectFirstMember()
+  }
+
+  private func openSelectedFolder() {
     app.typeKey(.return, modifierFlags: [])
     XCTAssertTrue(sidebar.waitForExistence(timeout: 5), app.debugDescription)
+  }
+
+  private func closeSidebar() {
+    app.typeKey(.space, modifierFlags: [.control])
+    XCTAssertTrue(sidebar.waitForNonExistence(timeout: 5), app.debugDescription)
+  }
+
+  private func selectFirstMember() {
     let member = row(original)
     XCTAssertTrue(member.waitForExistence(timeout: 5), app.debugDescription)
     app.typeKey(member.frame.midX < folder.frame.midX ? .leftArrow : .rightArrow, modifierFlags: [])
@@ -176,21 +226,32 @@ final class GroupKeyboardQA82: XCTestCase {
     }, object: nil)
     change.isInverted = true
     let result = XCTWaiter.wait(for: [change], timeout: 1)
-    let evidence = "\(action)\n\(clipboardDescription(count))"
-    let trace = XCTAttachment(string: evidence)
-    trace.name = "clipboard-evidence"
-    trace.lifetime = .keepAlways
-    add(trace)
+    let evidence = recordClipboard(since: count, action: action)
     XCTAssertEqual(result, .completed, evidence)
     XCTAssertEqual(board.string(forType: .string), sentinel, evidence)
   }
 
-  private func clipboardDescription(_ previousCount: Int) -> String {
-    "Clipboard count \(previousCount) → \(board.changeCount), text \(String(reflecting: board.string(forType: .string)))"
+  private func assertCopied(_ expected: String, since count: Int, action: String) {
+    let copied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      self.board.string(forType: .string) == expected
+    }, object: nil)
+    let result = XCTWaiter.wait(for: [copied], timeout: 4)
+    let evidence = recordClipboard(since: count, action: action)
+    XCTAssertEqual(result, .completed, evidence)
+    XCTAssertGreaterThan(board.changeCount, count, evidence)
+  }
+
+  private func recordClipboard(since count: Int, action: String) -> String {
+    let evidence = "\(action)\nClipboard count \(count) → \(board.changeCount), text \(String(reflecting: board.string(forType: .string)))"
+    let trace = XCTAttachment(string: evidence)
+    trace.name = "clipboard-evidence"
+    trace.lifetime = .keepAlways
+    add(trace)
+    return evidence
   }
 
   private func capture(_ name: String) {
-    let picture = XCTAttachment(screenshot: app.screenshot())
+    let picture = XCTAttachment(screenshot: app.dialogs.firstMatch.screenshot())
     picture.name = name
     picture.lifetime = .keepAlways
     add(picture)
