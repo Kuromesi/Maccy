@@ -389,7 +389,7 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertTrue(row(latest).isHittable)
   }
 
-  func testMoveAndDissolveKeepClipboardAndOriginal() {
+  func testMoveKeepsClipboardAndPreview() {
     launch()
     let recent = row(latest)
     hover(recent)
@@ -411,6 +411,7 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertTrue(moved.isSelected)
     capture("26-moved-item-and-preview")
     hover(moved)
+    XCTAssertTrue(moved.isSelected)
     XCTAssertTrue(move.waitForExistence(timeout: 5), app.debugDescription)
     clickCenter(move)
     let selected = app.menuItems[group].firstMatch
@@ -419,9 +420,17 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertFalse(selected.isEnabled)
     back.click()
     XCTAssertTrue(recent.waitForExistence(timeout: 5))
-    XCTAssertTrue(moved.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(sidebar.waitForNonExistence(timeout: 5))
     XCTAssertEqual(board.string(forType: .string), sentinel)
+  }
 
+  func testDissolveKeepsClipboardAndOriginal() {
+    launch()
+    showGroup()
+    let recent = row(latest)
+    let sentinel = "Clipboard before dissolving " + UUID().uuidString
+    board.clearContents()
+    XCTAssertTrue(board.setString(sentinel, forType: .string))
     folder(group).rightClick()
     let dissolve = app.menuItems["解散分组…"].firstMatch
     XCTAssertTrue(dissolve.waitForExistence(timeout: 5), app.debugDescription)

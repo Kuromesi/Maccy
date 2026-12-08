@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 60688567a847619e2c1feee6c25f6b7256b94690
+      PRODUCT_SHA: 40dfb62a9ada0955c36f8e038550798de1d16ee4
     steps:
       - uses: actions/checkout@v4
       - name: Exercise native folder controls with synthetic data
@@ -32,7 +32,8 @@ jobs:
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testNarrowLightSidebarWithLongFolderAndBottomPin \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCreateEmptyGroupThenRenameThroughFolderMenu \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testMoveAndDissolveKeepClipboardAndOriginal \
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testMoveKeepsClipboardAndPreview \
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testDissolveKeepsClipboardAndOriginal \
             -only-testing:MaccyUITests/GroupPreviewMetadataQA/testSmallestHeaderKeepsSearchUsable test
       - name: Export screenshots and test diagnostics
         if: always()
