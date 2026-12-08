@@ -5,6 +5,7 @@ import SwiftUI
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
 class FloatingPanel: NSPanel, NSWindowDelegate {
   var isPresented: Bool = false
+  private var isUserResizing = false
   var statusBarButton: NSStatusBarButton?
   let onClose: () -> Void
 
@@ -107,7 +108,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   }
 
   func verticallyResize(to newHeight: CGFloat) {
-    guard isPresented, !inLiveResize, !AppState.shared.preview.state.isAnimating, newHeight != frame.height else { return }
+    guard isPresented, !isUserResizing, !AppState.shared.preview.state.isAnimating, newHeight != frame.height else { return }
     var target = frame
     target.origin.y = frame.maxY - newHeight
     target.size.height = newHeight
@@ -141,7 +142,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
     let preview = AppState.shared.preview
 
-    if inLiveResize && preview.resizingMode == .none {
+    if isUserResizing && preview.resizingMode == .none {
       let screenPoint = NSEvent.mouseLocation
       let windowPoint = convertPoint(fromScreen: screenPoint)
       let location: SlideoutPlacement = windowPoint.x <= frame.width / 2 ? .left : .right
@@ -156,7 +157,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
     var minContent = preview.minimumContentWidth
     var minPreview = 0.0
 
-    if inLiveResize && preview.resizingMode != .none {
+    if isUserResizing && preview.resizingMode != .none {
       if preview.resizingMode == .content && preview.state == .open {
         minPreview = preview.slideoutWidth
       }
@@ -182,15 +183,21 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
   }
 
   func windowWillStartLiveResize(_ notification: Notification) {
-    AppState.shared.preview.cancelAutoOpen()
+    let preview = AppState.shared.preview
+    // AppKit sends live-resize notifications for the animated preview as well as for a user's drag.
+    isUserResizing = !preview.state.isAnimating
+    if isUserResizing { preview.cancelAutoOpen() }
   }
 
   func windowDidEndLiveResize(_ notification: Notification) {
-    AppState.shared.preview.startAutoOpen()
-    AppState.shared.preview.endResize()
+    guard isUserResizing else { return }
+    isUserResizing = false
+    let preview = AppState.shared.preview
+    preview.endResize()
     var saved = frame
-    saved.size.width = AppState.shared.preview.contentWidth
+    saved.size.width = preview.contentWidth
     saveWindowFrame(frame: saved)
+    preview.startAutoOpen()
   }
 
   func windowDidBecomeKey(_ notification: Notification) {
