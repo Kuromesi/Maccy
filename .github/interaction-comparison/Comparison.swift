@@ -134,7 +134,17 @@ final class GroupSidebarQA: XCTestCase {
       NSPredicate(format: "label == %@ OR value == %@", longOriginal, longOriginal)
     ).firstMatch
     XCTAssertTrue(fullText.waitForExistence(timeout: 6), app.debugDescription)
-    print("QA-ORIGINAL long row before=\(longRow) after=\(long.frame) viewport=\(bounds) physical-hover=\(point.screenPoint)")
+    let selectedRow = long.frame
+    let selectedViewport = viewport.frame
+    let followUp = long.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.55))
+    print("QA-ORIGINAL before=\(longRow) after=\(selectedRow) viewport before=\(bounds) after=\(selectedViewport) first=\(point.screenPoint) second=\(followUp.screenPoint)")
+    XCTAssertTrue(selectedViewport.insetBy(dx: -1, dy: -1).contains(selectedRow))
+    XCTAssertEqual(selectedRow.minX, longRow.minX, accuracy: 1)
+    XCTAssertEqual(selectedRow.width, longRow.width, accuracy: 1)
+    XCTAssertTrue(selectedViewport.contains(followUp.screenPoint))
+    followUp.hover()
+    XCTAssertTrue(heading("内容预览").exists)
+    XCTAssertTrue(fullText.waitForExistence(timeout: 6), app.debugDescription)
     capture("06-untruncated-original", panel)
     let cropped = try visibleText(in: viewport)
     XCTAssertTrue(cropped.localizedCaseInsensitiveContains("Deploy"), cropped)

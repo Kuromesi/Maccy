@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: dd5c56509b75092b2052eb553c18571c6674c91d
+      PRODUCT_SHA: e43c6444b8fc8d92ee1ca22662662f9cbbe75d7b
     steps:
       - uses: actions/checkout@v4
       - name: Exercise the sidebar with a Chinese native fixture
@@ -28,8 +28,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupSidebarQA/testOriginalPreviewMatchesTheSelectedContent \
-            -only-testing:MaccyUITests/GroupSidebarQA/testImageUsesOriginalPreview test
+            -only-testing:MaccyUITests/GroupSidebarQA test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
