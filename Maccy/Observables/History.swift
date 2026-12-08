@@ -531,6 +531,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       navigator.selectGroup(group)
     }
     navigator.scrollTarget = group.rowID
+    navigator.lastMainRowPointer = NSEvent.mouseLocation
     if !state.preview.state.isOpen { state.preview.togglePreview() }
   }
 

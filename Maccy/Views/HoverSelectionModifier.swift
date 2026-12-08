@@ -14,6 +14,8 @@ private struct HoverSelectionModifier: ViewModifier {
         navigator.pendingMemberHover = nil
       }
       guard hovering, !appState.editingText, !navigator.isDragAndDropInProgress else { return }
+      if !isGroupSidebarMember, navigator.isKeyboardNavigating,
+         navigator.lastMainRowPointer == NSEvent.mouseLocation { return }
 
       let crossingRows = isGroupSidebarMember
         ? navigator.selectedMemberGroup != nil && navigator.leadSelection != id
