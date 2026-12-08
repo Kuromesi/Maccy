@@ -28,7 +28,12 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
           let group = leadHistoryItem?.item.group, group == history.expandedGroup else { return nil }
     return group
   }
-  private(set) var selectedGroup: HistoryGroup?
+  @ObservationIgnored var lastGroupPointer: NSPoint?
+  private(set) var selectedGroup: HistoryGroup? {
+    didSet {
+      if oldValue != selectedGroup { lastGroupPointer = nil }
+    }
+  }
   var hasPreview: Bool { selectedGroup != nil || leadHistoryItem != nil || pasteStackSelected }
   var leadSelection: UUID? {
     if let selectedGroup { return selectedGroup.rowID }

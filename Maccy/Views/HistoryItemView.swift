@@ -93,6 +93,7 @@ struct HistoryItemView: View {
       selectionAppearance: selectionAppearance,
       showTitleWithImage: item.item.alias != nil || item.searchContext != nil,
       reservesRenameButton: item.item.group != nil,
+      isGroupSidebarMember: isGroupSidebarMember,
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {

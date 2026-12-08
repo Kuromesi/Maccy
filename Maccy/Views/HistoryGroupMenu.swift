@@ -39,6 +39,9 @@ struct HistoryGroupRow: View {
     .onMouseMove {
       guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
             !appState.navigator.isMultiSelectInProgress else { return }
+      if appState.navigator.selectedGroup == group {
+        appState.navigator.lastGroupPointer = NSEvent.mouseLocation
+      }
       appState.navigator.isKeyboardNavigating = false
       hoverPending = appState.navigator.selectedGroup != group || !appState.preview.state.isOpen
     }
@@ -59,6 +62,7 @@ struct HistoryGroupRow: View {
 
   private func showMembers() {
     appState.navigator.selectGroup(group)
+    appState.navigator.lastGroupPointer = NSEvent.mouseLocation
     if !appState.preview.state.isOpen { appState.preview.togglePreview() }
   }
 }

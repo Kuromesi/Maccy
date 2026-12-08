@@ -50,6 +50,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionAppearance: SelectionAppearance = .none
   var showTitleWithImage = false
   var reservesRenameButton = false
+  var isGroupSidebarMember = false
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
   @ViewBuilder var title: () -> Title
@@ -149,7 +150,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityValue(Text(displaySelectionIndex ?? ""))
-    .hoverSelectionId(selectionId)
+    .hoverSelectionId(selectionId, isGroupSidebarMember: isGroupSidebarMember)
     .help(help ?? "")
   }
 }

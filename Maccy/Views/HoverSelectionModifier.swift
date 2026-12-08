@@ -4,14 +4,21 @@ private struct HoverSelectionModifier: ViewModifier {
   @Environment(AppState.self) private var appState
   @State private var waitingToLeaveGroup = false
   var id: UUID
+  var isGroupSidebarMember: Bool
+
+  private var movingTowardGroupSidebar: Bool {
+    guard !isGroupSidebarMember, appState.preview.state.isOpen,
+          appState.navigator.selectedGroup != nil, let origin = appState.navigator.lastGroupPointer else { return false }
+    let point = NSEvent.mouseLocation
+    let towardSidebar = appState.preview.placement == .left ? origin.x - point.x : point.x - origin.x
+    return towardSidebar > abs(point.y - origin.y)
+  }
 
   func body(content: Content) -> some View {
     content.onHover { hovering in
       waitingToLeaveGroup = false
       if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {
-        if !appState.history.isFiltered, appState.preview.state.isOpen,
-           let group = appState.history.expandedGroup,
-           !appState.history.members(of: group).contains(where: { $0.id == id }) {
+        if movingTowardGroupSidebar {
           waitingToLeaveGroup = true
           return
         }
@@ -25,7 +32,7 @@ private struct HoverSelectionModifier: ViewModifier {
     .task(id: waitingToLeaveGroup) {
       guard waitingToLeaveGroup else { return }
       // Allow the pointer to cross other rows diagonally on its way into the sidebar.
-      try? await Task.sleep(for: .milliseconds(300))
+      try? await Task.sleep(for: .milliseconds(180))
       guard !Task.isCancelled, !appState.editingText, !appState.navigator.isKeyboardNavigating,
             !appState.navigator.isMultiSelectInProgress, !appState.navigator.isDragAndDropInProgress else { return }
       appState.navigator.selectWithoutScrolling(id: id)
@@ -34,7 +41,7 @@ private struct HoverSelectionModifier: ViewModifier {
 }
 
 extension View {
-  func hoverSelectionId(_ id: UUID) -> some View {
-    modifier(HoverSelectionModifier(id: id))
+  func hoverSelectionId(_ id: UUID, isGroupSidebarMember: Bool = false) -> some View {
+    modifier(HoverSelectionModifier(id: id, isGroupSidebarMember: isGroupSidebarMember))
   }
 }
