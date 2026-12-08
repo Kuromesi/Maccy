@@ -10,29 +10,44 @@ private struct HoverSelectionModifier: ViewModifier {
     content.onHover { hovering in
       waitingToSelect = false
       if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {
-        if !isGroupSidebarMember, !appState.history.groups.isEmpty, appState.navigator.pointerIsHeadingToPreview {
+        let navigator = appState.navigator
+        let crossingRows = isGroupSidebarMember
+          ? navigator.pointerIsHeadingToMemberDetails
+          : !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
+        if crossingRows {
           waitingToSelect = true
           return
         }
         if !appState.navigator.isKeyboardNavigating && !appState.navigator.isMultiSelectInProgress {
-          appState.navigator.selectWithoutScrolling(id: id)
+          navigator.selectWithoutScrolling(id: id)
+          recordPointer()
         } else {
           appState.navigator.hoverSelectionWhileKeyboardNavigating = id
         }
       }
     }
     .onContinuousHover { phase in
-      if case .active = phase, !isGroupSidebarMember, appState.navigator.leadSelection == id {
-        appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
-      }
+      if case .active = phase { recordPointer() }
     }
     .task(id: waitingToSelect) {
       guard waitingToSelect else { return }
-      // Keep the current preview when the pointer crosses a row on its way to the sidebar.
-      try? await Task.sleep(for: .milliseconds(180))
-      guard !Task.isCancelled, !appState.editingText, !appState.navigator.isKeyboardNavigating,
+      // Allow the pointer to pass through another row on its way to the preview or member details.
+      try? await Task.sleep(for: .milliseconds(isGroupSidebarMember ? 150 : 180))
+      guard !Task.isCancelled, waitingToSelect, !appState.editingText, !appState.navigator.isKeyboardNavigating,
             !appState.navigator.isMultiSelectInProgress, !appState.navigator.isDragAndDropInProgress else { return }
+      waitingToSelect = false
       appState.navigator.selectWithoutScrolling(id: id)
+      recordPointer()
+    }
+  }
+
+  private func recordPointer() {
+    let navigator = appState.navigator
+    guard navigator.leadSelection == id else { return }
+    if isGroupSidebarMember {
+      navigator.lastSidebarMemberPointer = NSEvent.mouseLocation
+    } else {
+      navigator.lastMainRowPointer = NSEvent.mouseLocation
     }
   }
 }

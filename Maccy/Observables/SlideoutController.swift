@@ -143,15 +143,15 @@ class SlideoutController {
       guard AppState.shared.navigator.hasPreview else { return }
     }
 
-    if trigger == .manual {
-      if state.isOpen {
-        autoOpenSuppressed = true
-      } else {
-        autoOpenSuppressed = false
-      }
+    guard let window = nswindow else { return }
+    let navigator = AppState.shared.navigator
+    if state.isOpen, let group = navigator.selectedMemberGroup {
+      navigator.select(id: group.rowID)
     }
 
-    guard let window = nswindow else { return }
+    if trigger == .manual {
+      autoOpenSuppressed = state.isOpen
+    }
     cancelAutoOpen()
     transitionAnchorX = closedOriginX(for: window.frame)
     state = state.toggleWithAnimation()

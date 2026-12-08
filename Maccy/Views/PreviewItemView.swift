@@ -50,17 +50,8 @@ struct PreviewItemMetadataView: View {
         }
       }
 
-      HStack(spacing: 3) {
-        Text("FirstCopyTime", tableName: "PreviewItemView")
-        Text(item.item.firstCopiedAt, style: .date)
-        Text(item.item.firstCopiedAt, style: .time)
-      }
-
-      HStack(spacing: 3) {
-        Text("LastCopyTime", tableName: "PreviewItemView")
-        Text(item.item.lastCopiedAt, style: .date)
-        Text(item.item.lastCopiedAt, style: .time)
-      }
+      copyTime("FirstCopyTime", date: item.item.firstCopiedAt)
+      copyTime("LastCopyTime", date: item.item.lastCopiedAt)
 
       HStack(spacing: 3) {
         Text("NumberOfCopies", tableName: "PreviewItemView")
@@ -70,6 +61,23 @@ struct PreviewItemMetadataView: View {
     .controlSize(.small)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("history-item-metadata")
+  }
+
+  private func copyTime(_ key: LocalizedStringKey, date: Date) -> some View {
+    let label = Text(key, tableName: "PreviewItemView")
+    let timestamp = Text("\(date, style: .date) \(date, style: .time)")
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: 3) {
+        label
+        timestamp
+      }
+      .fixedSize(horizontal: true, vertical: false)
+
+      VStack(alignment: .leading, spacing: 1) {
+        label
+        timestamp.fixedSize(horizontal: false, vertical: true)
+      }
+    }
   }
 }
 

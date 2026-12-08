@@ -39,6 +39,7 @@ private struct GroupPreviewView: View {
   @Environment(AppState.self) private var appState
   @State private var truncatedTitle: UUID?
   @State private var groupTitleHeight = Popup.itemHeight
+  @State private var memberContentHeight: CGFloat?
 
   let group: HistoryGroup
   let members: [HistoryItemDecorator]
@@ -49,13 +50,25 @@ private struct GroupPreviewView: View {
       let spacing: CGFloat = 6
       let rowHeight = Popup.itemHeight
       let available = geometry.size.height
-      // Reserve room for clipboard metadata while keeping at least one member row in view.
-      let detailHeight = min(max(available / 3, 4 * rowHeight), max(0, available - 2 * (rowHeight + spacing)))
-      let headerLimit = max(rowHeight, min(available / 3, available - detailHeight - rowHeight - 2 * spacing))
+      let stacksTools = geometry.size.width < 240
+      let toolsHeight = stacksTools ? rowHeight : 0
+      let minimumDetails = members.isEmpty ? 0 : min(
+        max(available / 3, 4 * rowHeight),
+        max(0, available - 2 * rowHeight - toolsHeight - 2 * spacing)
+      )
+      let titleLimit = max(
+        rowHeight,
+        min(available / 3, available - minimumDetails - rowHeight - toolsHeight - 2 * spacing)
+      )
+      let headerHeight = min(groupTitleHeight, titleLimit) + toolsHeight
+      let listSpace = max(rowHeight, available - headerHeight - minimumDetails - 2 * spacing)
+      let listHeight = min(listSpace, max(rowHeight, memberContentHeight ?? listSpace))
+      // Short groups leave the rest of the sidebar available for the original and metadata.
+      let detailHeight = max(0, available - headerHeight - listHeight - 2 * spacing)
 
       VStack(alignment: .leading, spacing: spacing) {
-        header(maximumTitleHeight: headerLimit)
-        memberList
+        header(titleHeight: titleLimit, stacksTools: stacksTools)
+        memberList.frame(height: listHeight)
         if !members.isEmpty {
           VStack(alignment: .leading, spacing: 0) {
             if let selectedMember {
@@ -93,6 +106,7 @@ private struct GroupPreviewView: View {
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { memberContentHeight = $0 }
       }
       .accessibilityIdentifier("history-group-members")
       .onMouseMove { appState.navigator.isKeyboardNavigating = false }
@@ -107,19 +121,29 @@ private struct GroupPreviewView: View {
     }
   }
 
-  private func header(maximumTitleHeight: CGFloat) -> some View {
-    HStack(alignment: .top, spacing: 8) {
-      ScrollView {
-        groupTitle
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupTitleHeight = $0 }
-      }
-      .frame(height: min(groupTitleHeight, maximumTitleHeight))
-      .scrollBounceBehavior(.basedOnSize)
+  @ViewBuilder
+  private func header(titleHeight: CGFloat, stacksTools: Bool) -> some View {
+    let title = ScrollView {
+      groupTitle
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupTitleHeight = $0 }
+    }
+    .frame(height: min(groupTitleHeight, titleHeight))
+    .scrollBounceBehavior(.basedOnSize)
 
-      ToolbarView()
-        .disabled(appState.renamingItem != nil)
-        // Reserve room for all four tools so hover does not rewrap the group title.
-        .frame(width: 96, height: Popup.itemHeight, alignment: .trailing)
+    let tools = ToolbarView()
+      .disabled(appState.renamingItem != nil)
+      .frame(height: Popup.itemHeight)
+
+    if stacksTools {
+      VStack(spacing: 0) {
+        title
+        tools.frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    } else {
+      HStack(alignment: .top, spacing: 8) {
+        title
+        tools.frame(width: 96, alignment: .trailing)
+      }
     }
   }
 
@@ -144,6 +168,7 @@ private struct GroupPreviewView: View {
 
   private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat) -> some View {
     let showsOriginal = needsOriginal(item)
+    let metadataLimit = min(height / 2, max(2 * Popup.itemHeight, height * 0.4))
     let metadata = VStack(alignment: .leading, spacing: 0) {
       if !showsOriginal {
         Divider().padding(.bottom)
@@ -163,7 +188,7 @@ private struct GroupPreviewView: View {
         ScrollView { metadata }
           .scrollBounceBehavior(.basedOnSize)
       }
-      .frame(maxWidth: .infinity, maxHeight: showsOriginal ? height / 2 : .infinity, alignment: .bottomLeading)
+      .frame(maxWidth: .infinity, maxHeight: showsOriginal ? metadataLimit : .infinity, alignment: .bottomLeading)
     }
   }
 

@@ -77,7 +77,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     let key = Sauce.shared.key(for: Int(event.keyCode))
-    return items.first { $0.shortcuts.contains(where: { $0.key == key }) }
+    let sidebarGroup = AppState.shared.preview.state.isOpen ? expandedGroup : nil
+    return items.first { item in
+      item.isVisible && (isFiltered || item.item.group == nil || item.item.group == sidebarGroup)
+        && item.shortcuts.contains { $0.key == key }
+    }
   }
 
   private let search = Search()

@@ -29,6 +29,13 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     return group
   }
   @ObservationIgnored var lastMainRowPointer: NSPoint?
+  @ObservationIgnored var lastSidebarMemberPointer: NSPoint?
+
+  var pointerIsHeadingToMemberDetails: Bool {
+    guard let origin = lastSidebarMemberPointer else { return false }
+    return NSEvent.mouseLocation.y < origin.y
+  }
+
   var pointerIsHeadingToPreview: Bool {
     let preview = AppState.shared.preview
     guard preview.state.isOpen, let origin = lastMainRowPointer else { return false }
@@ -57,6 +64,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     didSet {
       guard oldValue?.id != leadHistoryItem?.id else { return }
       lastMainRowPointer = nil
+      lastSidebarMemberPointer = nil
 
       // Announce the visual selection change, keeping repeated navigation updates concise.
       if let item = leadHistoryItem {

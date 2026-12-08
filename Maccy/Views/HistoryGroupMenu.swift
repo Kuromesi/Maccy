@@ -36,21 +36,14 @@ struct HistoryGroupRow: View {
     .accessibilityIdentifier("history-group-row")
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
-    .onMouseMove {
-      guard NSApp.currentEvent?.type != .scrollWheel, !appState.editingText, !appState.navigator.isDragAndDropInProgress,
-            !appState.navigator.isMultiSelectInProgress else { return }
-      appState.navigator.isKeyboardNavigating = false
-      if appState.navigator.selectedGroup == group && appState.preview.state.isOpen {
-        appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
-      } else if (appState.preview.state.isOpen && appState.history.expandedGroup != nil)
-                  || appState.navigator.pointerIsHeadingToPreview {
-        hoverPending = true
-      } else {
+    .onMouseMove { updateHover() }
+    .onHover { hovering in
+      if !hovering {
         hoverPending = false
-        showMembers()
+      } else if NSApp.currentEvent?.type == .mouseMoved || NSApp.currentEvent?.type == .mouseEntered {
+        updateHover()
       }
     }
-    .onHover { if !$0 { hoverPending = false } }
     .onChange(of: appState.navigator.isKeyboardNavigating) {
       if appState.navigator.isKeyboardNavigating { hoverPending = false }
     }
@@ -63,6 +56,23 @@ struct HistoryGroupRow: View {
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
       // Crossing a folder on the way to the preview toolbar should keep the item's actions in place.
+      showMembers()
+    }
+  }
+
+  private func updateHover() {
+    guard NSApp.currentEvent?.type != .scrollWheel, !appState.editingText, !appState.navigator.isDragAndDropInProgress,
+          !appState.navigator.isMultiSelectInProgress else { return }
+    let navigator = appState.navigator
+    navigator.isKeyboardNavigating = false
+    if navigator.selectedGroup == group && appState.preview.state.isOpen {
+      hoverPending = false
+      navigator.lastMainRowPointer = NSEvent.mouseLocation
+    } else if (appState.preview.state.isOpen && appState.history.expandedGroup != nil)
+                || navigator.pointerIsHeadingToPreview {
+      hoverPending = true
+    } else {
+      hoverPending = false
       showMembers()
     }
   }
