@@ -81,6 +81,10 @@ private struct GroupPreviewView: View {
           }
           // Keep the member list in place as selection changes the details.
           .frame(height: detailHeight, alignment: .topLeading)
+          .contentShape(Rectangle())
+          .onHover { hovering in
+            if hovering { appState.navigator.pendingMemberHover = nil }
+          }
         }
       }
     }

@@ -9,44 +9,47 @@ private struct HoverSelectionModifier: ViewModifier {
   func body(content: Content) -> some View {
     content.onHover { hovering in
       waitingToSelect = false
-      if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {
-        let navigator = appState.navigator
-        let crossingRows = isGroupSidebarMember
-          ? navigator.pointerIsHeadingToMemberDetails
-          : !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
-        if crossingRows {
-          waitingToSelect = true
-          return
-        }
-        if !appState.navigator.isKeyboardNavigating && !appState.navigator.isMultiSelectInProgress {
-          navigator.selectWithoutScrolling(id: id)
-          recordPointer()
-        } else {
-          appState.navigator.hoverSelectionWhileKeyboardNavigating = id
-        }
+      let navigator = appState.navigator
+      if !hovering, isGroupSidebarMember, navigator.pendingMemberHover == id {
+        navigator.pendingMemberHover = nil
+      }
+      guard hovering, !appState.editingText, !navigator.isDragAndDropInProgress else { return }
+
+      let crossingRows = isGroupSidebarMember
+        ? navigator.selectedMemberGroup != nil && navigator.leadSelection != id
+        : !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
+      if crossingRows {
+        if isGroupSidebarMember { navigator.pendingMemberHover = id }
+        waitingToSelect = true
+        return
+      }
+      if !navigator.isKeyboardNavigating && !navigator.isMultiSelectInProgress {
+        navigator.selectWithoutScrolling(id: id)
+        recordMainPointer()
+      } else {
+        navigator.hoverSelectionWhileKeyboardNavigating = id
       }
     }
     .onContinuousHover { phase in
-      if case .active = phase { recordPointer() }
+      if case .active = phase { recordMainPointer() }
     }
     .task(id: waitingToSelect) {
       guard waitingToSelect else { return }
       // Allow the pointer to pass through another row on its way to the preview or member details.
       try? await Task.sleep(for: .milliseconds(isGroupSidebarMember ? 150 : 180))
-      guard !Task.isCancelled, waitingToSelect, !appState.editingText, !appState.navigator.isKeyboardNavigating,
-            !appState.navigator.isMultiSelectInProgress, !appState.navigator.isDragAndDropInProgress else { return }
+      let navigator = appState.navigator
+      guard !Task.isCancelled, waitingToSelect, !appState.editingText, !navigator.isKeyboardNavigating,
+            !navigator.isMultiSelectInProgress, !navigator.isDragAndDropInProgress else { return }
+      if isGroupSidebarMember, navigator.pendingMemberHover != id { return }
       waitingToSelect = false
-      appState.navigator.selectWithoutScrolling(id: id)
-      recordPointer()
+      navigator.selectWithoutScrolling(id: id)
+      recordMainPointer()
     }
   }
 
-  private func recordPointer() {
+  private func recordMainPointer() {
     let navigator = appState.navigator
-    guard navigator.leadSelection == id else { return }
-    if isGroupSidebarMember {
-      navigator.lastSidebarMemberPointer = NSEvent.mouseLocation
-    } else {
+    if !isGroupSidebarMember, navigator.leadSelection == id {
       navigator.lastMainRowPointer = NSEvent.mouseLocation
     }
   }
