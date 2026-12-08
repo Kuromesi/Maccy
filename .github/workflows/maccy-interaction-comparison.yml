@@ -1,33 +1,42 @@
-name: Maccy Build 82 native regression
+name: Maccy Build 83 native regression
 on:
   push:
-    branches: [test/build82-native-regression]
+    branches: [test/build83-native-regression]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    name: Build 82 ${{ matrix.suite }} on macOS 27
+    name: Build 83 ${{ matrix.suite }} on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: recent-to-folder
-            fixture: fixture.py
+          - suite: first-entry
             tests: >-
               -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarOpen
               -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarClosed
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testFirstEntryToSingleTextFolder
+          - suite: crossings
+            tests: >-
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
+          - suite: group-content
+            tests: >-
+              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
+              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
     env:
-      PRODUCT_SHA: 19205c2999ffadf1039f9e036abbc0f92a25e9bb
-      HOVER_VARIANT: build82
-      FIXTURE: ${{ matrix.fixture }}
+      PRODUCT_SHA: 3323d12c943bdfc13d4d9bb501657e6c816b14f8
+      HOVER_VARIANT: build83
       TESTS: ${{ matrix.tests }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify the pinned Build 82 commit with native XCTest
+      - name: Verify the pinned Build 83 commit with native XCTest
         run: |
           sw_vers
           xcodebuild -version
@@ -36,7 +45,7 @@ jobs:
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
-          python3 "$RUNNER_TEMP/fixture/$FIXTURE"
+          python3 "$RUNNER_TEMP/fixture/fixture.py"
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
@@ -50,6 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-build82-${{ matrix.suite }}
+          name: Maccy-build83-${{ matrix.suite }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

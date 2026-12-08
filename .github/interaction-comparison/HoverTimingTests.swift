@@ -83,7 +83,7 @@ final class GroupHoverTimingQA: XCTestCase {
     let recent = row(recentName)
     let route = closesSidebar ? "sidebar-closed" : "sidebar-open"
     let panel = app.dialogs.firstMatch
-    for _ in 0..<2 {
+    for endsAtEntryEdge in [false, true] {
       hover(recent)
       assertRecentPreview()
       if closesSidebar {
@@ -95,10 +95,13 @@ final class GroupHoverTimingQA: XCTestCase {
           .completed, "The standalone panel must finish closing before the measured move")
       }
       let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
-      let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
-      XCTAssertTrue(groupRow.frame.contains(target))
-      print("QA-FOLDER-ROUTE \(route) current=\(CGEvent(source: nil)?.location as Any) origin=\(origin) target=\(target) recent=\(recent.frame) folder=\(groupRow.frame) panel=\(panel.frame)")
-      try measureFolderPresentation(at: target, route: route)
+      let folder = groupRow.frame
+      // Finish just inside the row on the second pass so the rest of the motion stays outside it.
+      let target = CGPoint(x: origin.x, y: endsAtEntryEdge ? folder.maxY - 1 : folder.midY)
+      let pass = endsAtEntryEdge ? "entry-edge" : "center"
+      XCTAssertTrue(folder.contains(target))
+      print("QA-FOLDER-ROUTE \(route) \(pass) current=\(CGEvent(source: nil)?.location as Any) origin=\(origin) target=\(target) recent=\(recent.frame) folder=\(folder) panel=\(panel.frame)")
+      try measureFolderPresentation(at: target, route: "\(route)-\(pass)")
     }
     capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
   }
@@ -118,26 +121,29 @@ final class GroupHoverTimingQA: XCTestCase {
   }
 
   private func measureFolderPresentation(at target: CGPoint, route: String) throws {
+    let folder = groupRow.frame
     let began = move(to: target)
     let opened = heading.waitForExistence(timeout: 6)
     let events = entries(after: began)
     print("QA-FOLDER-DELIVERY \(route) opened=\(opened) current=\(CGEvent(source: nil)?.location as Any) \(events.map { "\($0.kind):\($0.label)" })")
     if !opened {
       capture("14-missed-folder-first-move")
-      let second = move(to: CGPoint(x: target.x + 4, y: target.y))
-      let openedOnSecondMove = heading.waitForExistence(timeout: 5)
-      print("QA-FOLDER-NEXT-MOVE \(route) opened=\(openedOnSecondMove) \(entries(after: second).map { "\($0.kind):\($0.label)" })")
     }
     XCTAssertTrue(opened, "The first movement must open the folder")
     let samples = events.filter { $0.label == groupName }
-    let entered = try XCTUnwrap(samples.first { $0.kind == "folder-enter" }, "\(samples)")
+    let pointerMoves = events.filter {
+      $0.label.hasPrefix("\(NSEvent.EventType.mouseMoved.rawValue),") && ($0.point.map(folder.contains) ?? false)
+    }
+    let entered = try XCTUnwrap(pointerMoves.first, "No native movement entered \(folder): \(events)")
     let state = try XCTUnwrap(samples.first { $0.kind == "folder-state" }, "\(samples)")
     let highlight = try XCTUnwrap(samples.first { $0.kind == "folder-highlight" }, "\(samples)")
     let sidebar = try XCTUnwrap(samples.first { $0.kind == "folder-sidebar" }, "\(samples)")
+    let movesBeforeSelection = pointerMoves.filter { $0.time <= state.time }.count
     let selectionMs = milliseconds(state.time, after: entered.time)
     let highlightMs = milliseconds(highlight.time, after: entered.time)
     let sidebarMs = milliseconds(sidebar.time, after: entered.time)
-    print("QA-FOLDER \(variant) \(route) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
+    print("QA-FOLDER \(variant) \(route) native-moves-in-row=\(pointerMoves.count) native-moves-before-selection=\(movesBeforeSelection) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
+    XCTAssertEqual(movesBeforeSelection, 1, "One movement in the folder must be sufficient to select it")
     XCTAssertGreaterThanOrEqual(selectionMs, 0)
     XCTAssertLessThan(selectionMs, 120)
   }
@@ -161,7 +167,10 @@ final class GroupHoverTimingQA: XCTestCase {
                                  "No native event crossed the folder: \(samples)")
     let pinnedCrossing = try XCTUnwrap(samples.compactMap(\.point).first(where: pinned.contains),
                                        "No native event crossed the pinned row: \(samples)")
-    XCTAssertTrue(samples.contains { $0.kind == "folder-enter" && $0.label == groupName })
+    XCTAssertTrue(samples.contains {
+      ($0.kind == "folder-enter" && $0.label == groupName)
+        || ($0.kind == "folder-hover-edge" && $0.label == "\(groupName)=true")
+    })
     XCTAssertFalse(samples.contains { $0.kind == "folder-state" })
     XCTAssertFalse(samples.contains { $0.kind == "state" && $0.label == "随手备忘" })
     assertRecentPreview()

@@ -177,23 +177,17 @@ instrument(
 )
 instrument(
     "Maccy/Views/HistoryGroupMenu.swift",
-    "    .onMouseMove {\n",
-    '      #if DEBUG\n      HoverTimingProbe.record("folder-enter", group.name)\n      #endif\n',
+    "  private func updateHover() {\n",
+    '    #if DEBUG\n    HoverTimingProbe.record("folder-enter", group.name)\n    #endif\n',
 )
-
-group_menu = Path("Maccy/Views/HistoryGroupMenu.swift")
-source = group_menu.read_text()
-anchor = "    .onHover { if !$0 { hoverPending = false } }\n"
-assert source.count(anchor) == 1
-group_menu.write_text(source.replace(
-    anchor,
-    '    .onHover {\n'
+instrument(
+    "Maccy/Views/HistoryGroupMenu.swift",
+    "    .onHover { hovering in\n",
     '      #if DEBUG\n'
-    '      HoverTimingProbe.record("folder-hover-edge", "\\(group.name)=\\($0)")\n'
-    '      #endif\n'
-    '      if !$0 { hoverPending = false }\n'
-    '    }\n',
-))
+    '      HoverTimingProbe.record("folder-hover-edge", "\\(group.name)=\\(hovering)")\n'
+    '      HoverTimingProbe.record("folder-hover-event", "\\(group.name)=\\(hovering),type=\\(NSApp.currentEvent?.type.rawValue ?? 0)")\n'
+    '      #endif\n',
+)
 
 clipboard = Path("Maccy/Clipboard.swift")
 source = clipboard.read_text()
