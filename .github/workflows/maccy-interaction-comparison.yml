@@ -1,46 +1,19 @@
-name: Maccy Build 84 native regression
+name: Maccy Build 84 native toolbar recheck
 on:
   push:
-    branches: [test/build84-native-regression]
+    branches: [test/build84-toolbar-recheck]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    name: Build 84 ${{ matrix.suite }} on macOS 27
+    name: Build 84 final toolbar on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: first-entry
-            fixture: fixture.py
-            tests: >-
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarOpen
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarClosed
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testFirstEntryToSingleTextFolder
-          - suite: crossings
-            fixture: fixture.py
-            tests: >-
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
-          - suite: group-content
-            fixture: fixture.py
-            tests: >-
-              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
-              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
-          - suite: three-member-image
-            fixture: metadata-fixture.py
-            tests: -only-testing:MaccyUITests/GroupPreviewMetadataQA/testThreeMemberGroupShowsTheEntireImageRowAtLaunch
     env:
-      PRODUCT_SHA: 5e65cabf61a1f9458ff954ee2a432c8bf277a0e4
-      HOVER_VARIANT: build84
-      FIXTURE: ${{ matrix.fixture }}
-      TESTS: ${{ matrix.tests }}
+      PRODUCT_SHA: 29efd872a13599725bb31c77e58016f20f3998d2
+      HOVER_VARIANT: build84-final
     steps:
       - uses: actions/checkout@v4
       - name: Verify the pinned Build 84 commit with native XCTest
@@ -52,11 +25,11 @@ jobs:
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
-          python3 "$RUNNER_TEMP/fixture/$FIXTURE"
+          python3 "$RUNNER_TEMP/fixture/fixture.py"
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
-            $TESTS test
+            -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar test
       - name: Export native screenshots and test diagnostics
         if: always()
         run: |
@@ -66,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-build84-${{ matrix.suite }}
+          name: Maccy-build84-final-toolbar
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

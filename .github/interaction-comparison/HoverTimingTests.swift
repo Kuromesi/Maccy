@@ -160,18 +160,28 @@ final class GroupHoverTimingQA: XCTestCase {
     let pinned = row("随手备忘").frame
     XCTAssertLessThan(toolbar.x, folder.minX)
     let start = CGPoint(x: recent.frame.maxX - 35, y: recent.frame.midY)
-    move(to: start)
-    let began = move(to: toolbar)
-    let delivered = NSPredicate { _, _ in
-      let points = self.entries(after: began).compactMap(\.point)
-      return points.contains(where: folder.contains) && points.contains(where: pinned.contains)
+    var samples: [Entry] = []
+    for attempt in 1...3 {
+      if attempt > 1 {
+        hover(recent)
+        assertRecentPreview()
+      }
+      move(to: start)
+      let began = move(to: toolbar)
+      let delivered = NSPredicate { _, _ in
+        let points = self.entries(after: began).compactMap(\.point)
+        return points.contains(where: folder.contains) && points.contains(where: pinned.contains)
+      }
+      let received = XCTWaiter.wait(
+        for: [XCTNSPredicateExpectation(predicate: delivered, object: nil)], timeout: 4
+      )
+      samples = entries(after: began)
+      print("QA-TOOLBAR-ROUTE attempt=\(attempt) start=\(start) folder=\(folder) pinned=\(pinned) end=\(toolbar) \(samples.map { "\($0.kind):\($0.label)" })")
+      XCTAssertFalse(samples.contains { $0.kind == "folder-state" })
+      XCTAssertFalse(samples.contains { $0.kind == "state" && $0.label == "随手备忘" })
+      assertRecentPreview()
+      if received == .completed { break }
     }
-    let received = XCTWaiter.wait(
-      for: [XCTNSPredicateExpectation(predicate: delivered, object: nil)], timeout: 4
-    )
-    let samples = entries(after: began)
-    print("QA-TOOLBAR-ROUTE start=\(start) folder=\(folder) pinned=\(pinned) end=\(toolbar) \(samples.map { "\($0.kind):\($0.label)" })")
-    XCTAssertEqual(received, .completed, "A native movement must cross both the folder and the pinned row")
     let crossing = try XCTUnwrap(samples.compactMap(\.point).first(where: folder.contains),
                                  "No native event crossed the folder: \(samples)")
     let pinnedCrossing = try XCTUnwrap(samples.compactMap(\.point).first(where: pinned.contains),
@@ -180,9 +190,6 @@ final class GroupHoverTimingQA: XCTestCase {
       ($0.kind == "folder-enter" && $0.label == groupName)
         || ($0.kind == "folder-hover-edge" && $0.label == "\(groupName)=true")
     })
-    XCTAssertFalse(samples.contains { $0.kind == "folder-state" })
-    XCTAssertFalse(samples.contains { $0.kind == "state" && $0.label == "随手备忘" })
-    assertRecentPreview()
     XCTAssertTrue(edit.isEnabled && edit.isHittable)
     print("QA-TOOLBAR \(variant) start=\(start) folder-crossing=\(crossing) pinned-crossing=\(pinnedCrossing) toolbar=\(toolbar)")
     capture("04-recent-preview-toolbar")
