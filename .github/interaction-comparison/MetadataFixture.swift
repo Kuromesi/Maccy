@@ -79,7 +79,8 @@ extension AppDelegate {
           try add("组内图片", type: .tiff, data: teal, stamp: imageStamp, group: group, alias: "组内图片样张")
           try add("普通图片", type: .tiff, data: purple, stamp: imageStamp, alias: "普通图片对照")
         }
-        try add("最近复制样例")
+        let recentStamp = MetadataStamp(first: withSource.first, last: .now, count: withSource.count, source: withSource.source)
+        try add("最近复制样例", stamp: compact ? recentStamp : nil)
         panel.open(height: height, at: .center)
       } catch {
         NSApp.presentError(error)

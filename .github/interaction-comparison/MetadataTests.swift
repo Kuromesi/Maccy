@@ -88,12 +88,26 @@ final class GroupPreviewMetadataQA: XCTestCase {
     capture("05-ordinary-image-metadata")
 
     showGroup()
-    hover(row("组内图片样张"))
+    let member = row("组内图片样张")
+    hover(member)
     XCTAssertTrue(originalPane.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertEqual(readMetadata(count: "4", source: "Finder"), ordinary)
     let screenshot = originalPane.screenshot().pngRepresentation
     XCTAssertGreaterThan(try paintedImagePixels(screenshot), 100)
     capture("06-group-image-original-and-metadata")
+
+    let scroll = app.scrollViews.containing(.any, identifier: "history-item-metadata").firstMatch
+    XCTAssertTrue(scroll.waitForExistence(timeout: 5), app.debugDescription)
+    let count = metadataCount("4")
+    let viewport = scroll.frame.insetBy(dx: -1, dy: -1)
+    let memberFrame = member.frame
+    XCTAssertFalse(viewport.contains(count.frame))
+    scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).scroll(byDeltaX: 0, deltaY: -240)
+    let visible = NSPredicate { _, _ in viewport.contains(count.frame) }
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 5),
+                   .completed, app.debugDescription)
+    XCTAssertEqual(member.frame, memberFrame)
+    capture("13-group-image-metadata-after-scroll")
   }
 
   func testCompactMetadataDoesNotMoveTheMemberRows() {
@@ -146,13 +160,64 @@ final class GroupPreviewMetadataQA: XCTestCase {
     capture("09-compact-scroll-last-member")
   }
 
+  func testCompactGroupedMetadataMatchesOrdinaryBottomInset() {
+    launch(compact: true)
+    let recent = row(latest)
+    let panel = app.dialogs.firstMatch
+    hover(recent)
+    _ = readMetadata(count: "7", source: "Finder")
+    let ordinaryFrame = panel.frame
+    let ordinaryCount = metadataCount("7").frame
+    let ordinaryInset = ordinaryFrame.maxY - ordinaryCount.maxY
+    XCTAssertEqual(ordinaryFrame.width, 850, accuracy: 1)
+    XCTAssertEqual(ordinaryFrame.height, 209, accuracy: 1)
+    XCTAssertTrue(ordinaryFrame.contains(ordinaryCount))
+    capture("10-compact-ordinary-bottom-inset")
+
+    showGroup()
+    let first = row(short)
+    let second = row(alias)
+    XCTAssertTrue(first.waitForExistence(timeout: 5) && second.waitForExistence(timeout: 5))
+    let firstFrame = first.frame
+    let secondFrame = second.frame
+    let recentFrame = recent.frame
+
+    hover(first)
+    _ = readMetadata(count: "7", source: "Finder")
+    let groupCount = metadataCount("7").frame
+    let groupInset = panel.frame.maxY - groupCount.maxY
+    print("QA-PREVIEW-INSET ordinary \(ordinaryInset) grouped \(groupInset)")
+    XCTAssertTrue(panel.frame.contains(groupCount))
+    XCTAssertEqual(panel.frame, ordinaryFrame)
+    XCTAssertEqual(groupInset, ordinaryInset, accuracy: 2)
+    XCTAssertFalse(originalPane.exists)
+    XCTAssertEqual(first.frame, firstFrame)
+    XCTAssertEqual(second.frame, secondFrame)
+    capture("11-compact-group-bottom-inset")
+
+    hover(second)
+    _ = readMetadata(count: "13")
+    XCTAssertTrue(originalPane.staticTexts[original].waitForExistence(timeout: 5))
+    let aliasCount = metadataCount("13").frame
+    print("QA-PREVIEW-INSET alias \(panel.frame.maxY - aliasCount.maxY)")
+    XCTAssertTrue(panel.frame.contains(aliasCount))
+    XCTAssertEqual(panel.frame, ordinaryFrame)
+    XCTAssertEqual(first.frame, firstFrame)
+    XCTAssertEqual(second.frame, secondFrame)
+    XCTAssertEqual(recent.frame, recentFrame)
+    capture("12-compact-alias-bottom-inset")
+  }
+
   private var sidebar: XCUIElement { item("history-group-sidebar") }
   private var originalPane: XCUIElement { item("history-group-member-preview") }
+  private var metadata: XCUIElement { item("history-item-metadata") }
+
+  private func metadataCount(_ count: String) -> XCUIElement {
+    metadata.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", count, count)).firstMatch
+  }
 
   private func readMetadata(count: String, source: String? = nil) -> [String] {
-    let metadata = item("history-item-metadata")
-    let counter = metadata.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", count, count)).firstMatch
-    XCTAssertTrue(counter.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(metadataCount(count).waitForExistence(timeout: 6), app.debugDescription)
     let fields = metadata.staticTexts.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
     XCTAssertTrue(fields.contains("首次复制时间:"))
     XCTAssertTrue(fields.contains("上次复制时间:"))

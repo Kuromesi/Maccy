@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 05a195cce65a8f0f83280a1c925249b36eff1108
+      PRODUCT_SHA: 19205c2999ffadf1039f9e036abbc0f92a25e9bb
     steps:
       - uses: actions/checkout@v4
       - name: Compare ordinary and grouped metadata in a native fixture
@@ -28,7 +28,8 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactMetadataDoesNotMoveTheMemberRows test
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset \
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testGroupedImageUsesSameMetadataAndShowsOriginal test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
