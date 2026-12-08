@@ -124,7 +124,10 @@ final class GroupSidebarQA: XCTestCase {
 
     let long = row(longOriginal)
     hover(long)
-    XCTAssertTrue(preview.staticTexts[longOriginal].waitForExistence(timeout: 6), app.debugDescription)
+    let fullText = preview.staticTexts.matching(
+      NSPredicate(format: "label == %@ OR value == %@", longOriginal, longOriginal)
+    ).firstMatch
+    XCTAssertTrue(fullText.waitForExistence(timeout: 6), app.debugDescription)
     let cropped = try visibleText(in: long)
     XCTAssertTrue(cropped.localizedCaseInsensitiveContains("Deploy"), cropped)
     XCTAssertFalse(cropped.localizedCaseInsensitiveContains("MIDDLEPROBE"), cropped)

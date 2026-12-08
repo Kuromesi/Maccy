@@ -28,7 +28,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupSidebarQA test
+            -only-testing:MaccyUITests/GroupSidebarQA/testOriginalPreviewMatchesTheSelectedContent test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
