@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import Vision
 import XCTest
 
 @MainActor
@@ -169,7 +170,7 @@ final class GroupLayout68Tests: XCTestCase {
   }
 
 
-  func testDefaultPreviewWindowGeometry() throws {
+  func testDefaultPreviewWindowGeometry() async throws {
     let app = launch("preview-window")
     continueAfterFailure = true
     let popup = app.dialogs.firstMatch
@@ -186,7 +187,8 @@ final class GroupLayout68Tests: XCTestCase {
     let show = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to show preview.")).firstMatch
     let hide = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "to hide preview.")).firstMatch
 
-    func measure(_ name: String, width: CGFloat, content: XCUIElement? = nil, editing: Bool = false) {
+    @discardableResult
+    func measure(_ name: String, width: CGFloat, content: XCUIElement? = nil, editing: Bool = false) -> XCUIScreenshot {
       let toggle = width == 850 ? hide : show
       XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(name): preview toggle missing\n\(app.debugDescription)")
       // The control's label changes when the animation starts, before the panel settles.
@@ -196,7 +198,7 @@ final class GroupLayout68Tests: XCTestCase {
       let textFrame = content.map { $0.exists ? $0.frame : .null } ?? .null
       let editorFrame = editing && editor.exists ? editor.frame : CGRect.null
       print("QA-PREVIEW \(name) display=\(display) window=\(bounds) text=\(textFrame) toggle=\(toggleFrame) edit=\(editorFrame)")
-      capture(name, app)
+      let screenshot = capture(name, app)
       XCTAssertEqual(bounds.width, width, accuracy: 1, name)
       XCTAssertTrue(display.insetBy(dx: -1, dy: -1).contains(bounds), "\(name): popup extends beyond the display")
       if width == 450 {
@@ -214,6 +216,7 @@ final class GroupLayout68Tests: XCTestCase {
         XCTAssertTrue(editor.isHittable && margin.contains(editorFrame), "\(name): edit control is clipped")
         XCTAssertLessThanOrEqual(editorFrame.maxX, bounds.minX + 401, "\(name): edit should fit in the left pane")
       }
+      return screenshot
     }
 
     hover(folder)
@@ -223,7 +226,27 @@ final class GroupLayout68Tests: XCTestCase {
 
     hover(member)
     XCTAssertTrue(originalText.waitForExistence(timeout: 5))
-    measure("02-expanded-member-preview", width: 850, content: originalText, editing: true)
+    let memberScreenshot = measure("02-expanded-member-preview", width: 850, content: originalText, editing: true)
+    let memberFrame = member.frame
+    let viewport = app.scrollViews["history-scroll-view"]
+    let clear = app.buttons["Clear"].firstMatch
+    let recentFrame = recent.frame
+    // The pinned recent footer starts with a 1 pt divider and 6 pt padding on each side.
+    let separatorY = recentFrame.minY - 13
+    print("QA-MEMBER popup=\(popup.frame) member=\(memberFrame) scroll=\(viewport.exists ? viewport.frame : .null) recent=\(recentFrame) separatorY=\(separatorY) footer=\(clear.exists ? clear.frame : .null)")
+    XCTAssertLessThanOrEqual(memberFrame.maxY, separatorY + 1, "Grouped member overlaps the pinned recent footer")
+
+    let imageSource = try XCTUnwrap(CGImageSourceCreateWithData(memberScreenshot.pngRepresentation as CFData, nil))
+    let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+    let transform = CGAffineTransform(
+      scaleX: CGFloat(image.width) / display.width, y: CGFloat(image.height) / display.height
+    )
+    let rowImage = try XCTUnwrap(image.cropping(to: memberFrame.applying(transform).integral))
+    let request = VNRecognizeTextRequest()
+    try VNImageRequestHandler(cgImage: rowImage).perform([request])
+    let rowText = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+    print("QA-MEMBER screenshot text=\(rowText)")
+    XCTAssertTrue(rowText.localizedCaseInsensitiveContains("Working tree"), "Grouped member alias is clipped in the screenshot")
 
     app.typeKey(.leftArrow, modifierFlags: [])
     XCTAssertTrue(member.waitForNonExistence(timeout: 5))
@@ -239,22 +262,24 @@ final class GroupLayout68Tests: XCTestCase {
     hover(recent)
     XCTAssertTrue(recentText.waitForExistence(timeout: 5))
     measure("06-recent-preview", width: 850, content: recentText, editing: true)
-    hide.click()
+    app.typeKey(" ", modifierFlags: [.control])
     measure("07-second-preview-close", width: 450)
     XCTAssertFalse(recentText.exists)
 
-    show.click()
+    app.typeKey(" ", modifierFlags: [.control])
     XCTAssertTrue(recentText.waitForExistence(timeout: 5))
     measure("08-manual-recent-preview", width: 850, content: recentText, editing: true)
 
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: popup.identifier).first)
+    let bundleURL = try XCTUnwrap(running.bundleURL)
+    let panelIdentifier = popup.identifier
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(popup.waitForNonExistence(timeout: 5))
-    for keyDown in [true, false] {
-      let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: keyDown))
-      event.flags = [.maskCommand, .maskShift]
-      event.post(tap: .cghidEventTap)
-    }
-    XCTAssertTrue(popup.waitForExistence(timeout: 6), "The popup did not reopen using Command-Shift-C")
+    let reopened = try await NSWorkspace.shared.openApplication(at: bundleURL, configuration: .init())
+    print("QA-REOPEN oldPID=\(running.processIdentifier) reopenedPID=\(reopened.processIdentifier)")
+    XCTAssertEqual(reopened.processIdentifier, running.processIdentifier)
+    XCTAssertTrue(popup.waitForExistence(timeout: 6), "The popup did not reopen in the existing process")
+    XCTAssertEqual(popup.identifier, panelIdentifier)
     hover(folder)
     XCTAssertTrue(member.waitForExistence(timeout: 6))
     measure("09-reopened-folder-preview", width: 850, content: summary)
