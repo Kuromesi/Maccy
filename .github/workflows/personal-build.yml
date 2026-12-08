@@ -43,10 +43,10 @@ jobs:
         run: |
           set -euo pipefail
           args=(-scheme Maccy -destination 'platform=macOS,arch=x86_64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO)
-          xcodebuild "${args[@]}" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/sidebarGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/keyboardNavigatesLargeSidebarGroup()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/savedCollapsePreferenceDoesNotHideGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/folderNavigationPreservesCopyActions()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/historyLimitKeepsGroupedItems()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/maxSizeIsChanged()' '-only-testing:MaccyTests/groupAnExistingHistoryItemFrom281()' test | tee "$RUNNER_TEMP/focused.log"
+          xcodebuild "${args[@]}" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/sidebarGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/keyboardNavigatesLargeSidebarGroup()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/savedCollapsePreferenceDoesNotHideGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/folderNavigationPreservesCopyActions()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/historyLimitKeepsGroupedItems()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/maxSizeIsChanged()' '-only-testing:MaccyTests/groupAnExistingHistoryItemFrom280()' test | tee "$RUNNER_TEMP/focused.log"
           grep -F 'recent shortcuts keep their order" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'History limit preserves grouped items across copies and reloads" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'Popup cycling skips folders and the sidebar supports keyboard navigation on either side" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'groupAnExistingHistoryItemFrom281() passed' "$RUNNER_TEMP/focused.log"
+          grep -F 'groupAnExistingHistoryItemFrom280() passed' "$RUNNER_TEMP/focused.log"
           grep -F 'Keyboard navigation stays in a large sidebar group and preserves Command-1" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'A saved collapse preference does not hide stored folders" passed' "$RUNNER_TEMP/focused.log"
