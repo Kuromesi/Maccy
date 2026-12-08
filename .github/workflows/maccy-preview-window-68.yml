@@ -11,7 +11,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 5a4cf826d60a558b7fe2ab054b0a1cf5a6218933
+      PRODUCT_SHA: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
     steps:
       - uses: actions/checkout@v4
       - name: Test the exact product revision in an isolated native fixture

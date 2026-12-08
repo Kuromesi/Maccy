@@ -173,6 +173,9 @@ final class GroupLayout68Tests: XCTestCase {
     let app = launch("preview-window")
     continueAfterFailure = true
     let popup = app.dialogs.firstMatch
+    let screen = try XCTUnwrap(NSScreen.main)
+    let display = CGRect(origin: .zero, size: screen.frame.size)
+    let closedOriginX = screen.visibleFrame.midX - 225
     let folder = folder("01 Commands", in: app)
     let member = item("Working tree", in: app)
     let recent = item(latestTitle, in: app)
@@ -190,11 +193,15 @@ final class GroupLayout68Tests: XCTestCase {
       RunLoop.current.run(until: Date().addingTimeInterval(0.45))
       let bounds = popup.frame
       let toggleFrame = toggle.frame
-      let textFrame = content?.frame ?? .null
-      let editorFrame = editing ? editor.frame : CGRect.null
-      print("QA-PREVIEW \(name) window=\(bounds) text=\(textFrame) toggle=\(toggleFrame) edit=\(editorFrame)")
+      let textFrame = content.map { $0.exists ? $0.frame : .null } ?? .null
+      let editorFrame = editing && editor.exists ? editor.frame : CGRect.null
+      print("QA-PREVIEW \(name) display=\(display) window=\(bounds) text=\(textFrame) toggle=\(toggleFrame) edit=\(editorFrame)")
       capture(name, app)
       XCTAssertEqual(bounds.width, width, accuracy: 1, name)
+      XCTAssertTrue(display.insetBy(dx: -1, dy: -1).contains(bounds), "\(name): popup extends beyond the display")
+      if width == 450 {
+        XCTAssertEqual(bounds.minX, closedOriginX, accuracy: 1, "\(name): the history column did not return to its original position")
+      }
       let margin = bounds.insetBy(dx: -1, dy: -1)
       XCTAssertTrue(toggle.isHittable && margin.contains(toggleFrame), "\(name): header toggle is clipped")
       XCTAssertGreaterThan(toggleFrame.minX, bounds.maxX - 55, "\(name): header toggle moved away from the right edge")
@@ -220,21 +227,25 @@ final class GroupLayout68Tests: XCTestCase {
 
     app.typeKey(.leftArrow, modifierFlags: [])
     XCTAssertTrue(member.waitForNonExistence(timeout: 5))
-    measure("03-collapsed-folder-preview", width: 850, content: summary)
+    measure("03-collapsed-folder-preview", width: 850)
     hide.click()
     measure("04-manual-preview-close", width: 450)
-    XCTAssertFalse(summary.exists)
+    XCTAssertFalse(recentText.exists)
 
+    hover(folder)
+    XCTAssertTrue(member.waitForExistence(timeout: 6))
+    XCTAssertTrue(summary.waitForExistence(timeout: 6))
+    measure("05-second-automatic-folder-preview", width: 850, content: summary)
     hover(recent)
-    XCTAssertTrue(recentText.waitForExistence(timeout: 7))
-    measure("05-automatic-recent-preview", width: 850, content: recentText, editing: true)
+    XCTAssertTrue(recentText.waitForExistence(timeout: 5))
+    measure("06-recent-preview", width: 850, content: recentText, editing: true)
     hide.click()
-    measure("06-second-preview-close", width: 450)
+    measure("07-second-preview-close", width: 450)
     XCTAssertFalse(recentText.exists)
 
     show.click()
     XCTAssertTrue(recentText.waitForExistence(timeout: 5))
-    measure("07-manual-recent-preview", width: 850, content: recentText, editing: true)
+    measure("08-manual-recent-preview", width: 850, content: recentText, editing: true)
 
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(popup.waitForNonExistence(timeout: 5))
@@ -246,9 +257,9 @@ final class GroupLayout68Tests: XCTestCase {
     XCTAssertTrue(popup.waitForExistence(timeout: 6), "The popup did not reopen using Command-Shift-C")
     hover(folder)
     XCTAssertTrue(member.waitForExistence(timeout: 6))
-    measure("08-reopened-folder-preview", width: 850, content: summary)
+    measure("09-reopened-folder-preview", width: 850, content: summary)
     hide.click()
-    measure("09-reopened-preview-close", width: 450)
+    measure("10-reopened-preview-close", width: 450)
   }
 
   private func launch(_ option: String? = nil) -> XCUIApplication {
