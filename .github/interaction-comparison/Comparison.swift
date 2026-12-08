@@ -66,8 +66,14 @@ final class GroupSidebarQA: XCTestCase {
 
     let rename = app.buttons["history-item-rename"]
     XCTAssertTrue(rename.waitForExistence(timeout: 6), app.debugDescription)
-    XCTAssertLessThan(rename.frame.maxX, row(recentTitle).frame.minX)
-    rename.click()
+    let icon = rename.frame
+    XCTAssertTrue(command.frame.insetBy(dx: -1, dy: -1).contains(icon))
+    let panelFrame = panel.frame
+    let pencil = panel.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: icon.midX - panelFrame.minX, dy: icon.midY - panelFrame.minY))
+    // Click the painted pencil without XCTest auto-scrolling its enclosing ScrollView.
+    pencil.hover()
+    pencil.click()
     let title = app.textFields["history-item-title"]
     XCTAssertTrue(title.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertEqual(title.value as? String, commandAlias)
