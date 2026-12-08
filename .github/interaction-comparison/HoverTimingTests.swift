@@ -90,22 +90,40 @@ final class GroupHoverTimingQA: XCTestCase {
         let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
         let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
         XCTAssertTrue(groupRow.frame.contains(target))
-        let began = move(to: target)
-        XCTAssertTrue(heading.waitForExistence(timeout: 6), app.debugDescription)
-        let samples = entries(after: began).filter { $0.label == groupName }
-        let entered = try XCTUnwrap(samples.first { $0.kind == "folder-enter" }, "\(samples)")
-        let state = try XCTUnwrap(samples.first { $0.kind == "folder-state" }, "\(samples)")
-        let highlight = try XCTUnwrap(samples.first { $0.kind == "folder-highlight" }, "\(samples)")
-        let sidebar = try XCTUnwrap(samples.first { $0.kind == "folder-sidebar" }, "\(samples)")
-        let selectionMs = milliseconds(state.time, after: entered.time)
-        let highlightMs = milliseconds(highlight.time, after: entered.time)
-        let sidebarMs = milliseconds(sidebar.time, after: entered.time)
-        print("QA-FOLDER \(variant) \(route) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
-        XCTAssertGreaterThanOrEqual(selectionMs, 0)
-        XCTAssertLessThan(selectionMs, 120)
+        try measureFolderPresentation(at: target, route: route)
       }
       capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
     }
+  }
+
+  func testFirstEntryToSingleTextFolder() throws {
+    launch(singleMember: true)
+    let recent = row(recentName)
+    hover(recent)
+    assertRecentPreview()
+    let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
+    let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
+    try measureFolderPresentation(at: target, route: "first-single-member-sidebar-open")
+    let member = row("npm run dev")
+    XCTAssertTrue(member.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertEqual(app.scrollViews["history-group-members"].buttons.matching(identifier: "copy-history-item").count, 1)
+    capture("07-first-single-member-folder")
+  }
+
+  private func measureFolderPresentation(at target: CGPoint, route: String) throws {
+    let began = move(to: target)
+    XCTAssertTrue(heading.waitForExistence(timeout: 6), app.debugDescription)
+    let samples = entries(after: began).filter { $0.label == groupName }
+    let entered = try XCTUnwrap(samples.first { $0.kind == "folder-enter" }, "\(samples)")
+    let state = try XCTUnwrap(samples.first { $0.kind == "folder-state" }, "\(samples)")
+    let highlight = try XCTUnwrap(samples.first { $0.kind == "folder-highlight" }, "\(samples)")
+    let sidebar = try XCTUnwrap(samples.first { $0.kind == "folder-sidebar" }, "\(samples)")
+    let selectionMs = milliseconds(state.time, after: entered.time)
+    let highlightMs = milliseconds(highlight.time, after: entered.time)
+    let sidebarMs = milliseconds(sidebar.time, after: entered.time)
+    print("QA-FOLDER \(variant) \(route) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
+    XCTAssertGreaterThanOrEqual(selectionMs, 0)
+    XCTAssertLessThan(selectionMs, 120)
   }
 
   func testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar() throws {
@@ -194,8 +212,10 @@ final class GroupHoverTimingQA: XCTestCase {
       XCTAssertGreaterThan(viewport.minX, folder.maxX)
     }
 
-    let start = CGPoint(x: folder.midX + (groupOnRight ? 95 : -95), y: folder.midY)
+    let start = CGPoint(x: folder.midX + (groupOnRight ? 95 : -95), y: groupOnRight ? folder.midY : folder.maxY - 2)
     let end = CGPoint(x: target.frame.midX, y: target.frame.midY)
+    XCTAssertTrue(folder.contains(start))
+    XCTAssertTrue(viewport.contains(end))
     let steps = (1...14).map { step in
       let fraction = CGFloat(step) / 14
       return CGPoint(x: start.x + fraction * (end.x - start.x), y: start.y + fraction * (end.y - start.y))
@@ -204,19 +224,27 @@ final class GroupHoverTimingQA: XCTestCase {
     let crossing = try XCTUnwrap(steps.firstIndex { point in historyRows.contains { $0.contains(point) } },
                                  "The pointer must cross ordinary history on its way into the sidebar")
     XCTAssertGreaterThan(abs(end.x - start.x), abs(end.y - start.y))
-    move(to: start)
-    let started = move(to: end)
-
+    print("QA-DIAGONAL-CONFIG \(variant) start=\(start) end=\(end) folder=\(folder) viewport=\(viewport) recent rows=\(historyRows)")
     let pencil = app.buttons["history-item-rename"]
-    XCTAssertTrue(pencil.waitForExistence(timeout: 5), app.debugDescription)
-    XCTAssertTrue(heading.exists)
-    XCTAssertTrue(target.frame.insetBy(dx: -1, dy: -1).contains(pencil.frame))
-    let samples = entries(after: started)
-    let crossed = try XCTUnwrap(samples.compactMap(\.point).first { point in
-      historyRows.contains { $0.contains(point) }
-    }, "The system did not dispatch a pointer move through an ordinary row: \(samples)")
-    XCTAssertFalse(samples.contains { $0.kind == "state" && historyRowsLabels.contains($0.label) })
-    print("QA-DIAGONAL \(variant) \(groupOnRight ? "left" : "right") \(title) start=\(start) planned-crossing=\(steps[crossing]) native-crossing=\(crossed) end=\(end)")
+    let activated = NSPredicate { _, _ in self.groupRow.isSelected }
+    var crossed: CGPoint?
+    var samples: [Entry] = []
+    for _ in 0..<3 {
+      move(to: start)
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: activated, object: nil)], timeout: 5),
+        .completed, "The pointer path starts on the selected folder")
+      let started = move(to: end)
+      XCTAssertTrue(pencil.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(heading.exists)
+      XCTAssertTrue(target.frame.insetBy(dx: -1, dy: -1).contains(pencil.frame))
+      samples = entries(after: started)
+      XCTAssertFalse(samples.contains { $0.kind == "state" && historyRowsLabels.contains($0.label) })
+      crossed = samples.compactMap(\.point).first { point in historyRows.contains { $0.contains(point) } }
+      if crossed != nil { break }
+    }
+    let actualCrossing = try XCTUnwrap(crossed, "The native input coalesced all intermediate events: \(samples)")
+    print("QA-DIAGONAL \(variant) \(groupOnRight ? "left" : "right") \(title) start=\(start) planned-crossing=\(steps[crossing]) native-crossing=\(actualCrossing) end=\(end)")
   }
 
   private var historyRowsLabels: [String] {
@@ -269,12 +297,12 @@ final class GroupHoverTimingQA: XCTestCase {
       .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, "\(title), ")).firstMatch
   }
 
-  private func launch(opensRight: Bool = false) {
+  private func launch(opensRight: Bool = false, singleMember: Bool = false) {
     continueAfterFailure = false
     app.launchArguments = [
       "enable-testing", "group-sidebar-fixture", "hover-timing", "-AppleLanguages", "(zh-Hans)",
       "-AppleInterfaceStyle", "Dark"
-    ] + (opensRight ? ["timing-right"] : [])
+    ] + (opensRight ? ["timing-right"] : []) + (singleMember ? ["single-member"] : [])
     app.launch()
   }
 

@@ -13,7 +13,8 @@ fixture = r"""
         let crowded = CommandLine.arguments.contains("crowded")
         let timing = CommandLine.arguments.contains("hover-timing")
         let opensRight = CommandLine.arguments.contains("timing-right")
-        let previews = timing || CommandLine.arguments.contains("preview-variants")
+        let singleMember = CommandLine.arguments.contains("single-member")
+        let previews = (timing && !singleMember) || CommandLine.arguments.contains("preview-variants")
         let position: PopupPosition = opensRight ? .lastPosition : .center
         let commands = crowded ? "常用命令 · 部署发布、线上巡检、回滚核对与跨项目协作手册" : "常用命令"
         let width: CGFloat = crowded ? 450 : 420
@@ -99,11 +100,14 @@ fixture = r"""
           try save("git status --short --branch", as: "查看分支状态", in: "内容预览")
           try save("npm run dev", in: "内容预览")
           if timing {
-            for index in 1...4 {
+            for index in 1...(opensRight ? 6 : 4) {
               try save("git log --oneline -\(index)", as: "查看最新提交 \(index)", in: "内容预览")
             }
-            for index in 1...8 { _ = add("普通复制 \(index)") }
           }
+        }
+        if singleMember { try save("npm run dev", in: "内容预览") }
+        if timing {
+          for index in 1...8 { _ = add("普通复制 \(index)") }
         }
         _ = add("本周发布清单")
         _ = add("待复核的设计稿")

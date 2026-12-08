@@ -254,7 +254,7 @@ final class GroupSidebarQA: XCTestCase {
   }
 
   private func scroll(
-    _ viewport: XCUIElement, to row: XCUIElement, deltaY: CGFloat, steps: Int = 1, above sticky: XCUIElement? = nil
+    _ viewport: XCUIElement, to row: XCUIElement, deltaY: CGFloat, steps: Int = 3, above sticky: XCUIElement? = nil
   ) {
     let pointer = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
     let reached: () -> Bool = {
@@ -263,6 +263,8 @@ final class GroupSidebarQA: XCTestCase {
       return viewport.frame.insetBy(dx: -1, dy: -1).contains(frame)
         && (sticky.map { frame.maxY <= $0.frame.minY } ?? true)
     }
+    if reached() { return }
+    if viewport.identifier == "history-group-members" { pointer.hover() }
     for _ in 0..<steps {
       if reached() { return }
       pointer.scroll(byDeltaX: 0, deltaY: deltaY)
@@ -270,7 +272,7 @@ final class GroupSidebarQA: XCTestCase {
     let target = NSPredicate { _, _ in reached() }
     XCTAssertEqual(
       XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: target, object: nil)], timeout: 6),
-      .completed, "Could not scroll to \(row)"
+      .completed, "Could not scroll to \(row) inside \(viewport.frame).\n\(app.debugDescription)"
     )
   }
 
