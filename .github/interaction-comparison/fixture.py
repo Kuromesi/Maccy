@@ -1,119 +1,32 @@
-from pathlib import Path
 import json
+from pathlib import Path
 
+fixture = Path(__file__).parent
 delegate = Path("Maccy/AppDelegate.swift")
-app = delegate.read_text()
-needle = "      ContentView()\n    }\n  }\n\n  func applicationShouldHandleReopen"
-fixture = r"""
-    #if DEBUG
-    if CommandLine.arguments.contains("group-sidebar-fixture") {
-      Task { @MainActor in
-        let state = AppState.shared
-        let crowded = CommandLine.arguments.contains("crowded")
-        let previews = CommandLine.arguments.contains("preview-variants")
-        let commands = crowded ? "常用命令 · 部署发布、线上巡检、回滚核对与跨项目协作手册" : "常用命令"
-        let width: CGFloat = crowded ? 450 : 420
-        let height: CGFloat = crowded ? 360 : 430
-        NSApp.appearance = NSAppearance(named: .darkAqua)
-        panel.appearance = NSApp.appearance
-        Defaults[.ignoreEvents] = true
-        Defaults[.pasteByDefault] = false
-        Defaults[.pinTo] = .top
-        Defaults[.popupPosition] = .center
-        Defaults[.showFooter] = true
-        Defaults[.windowSize] = NSSize(width: width, height: height)
-        Defaults[.openPreviewAutomatically] = true
-        Defaults[.previewDelay] = 300
-        state.preview.contentWidth = width
-        state.preview.slideoutWidth = crowded ? 400 : 280
-        try await state.history.load()
-
-        @MainActor func add(_ text: String) -> HistoryItemDecorator {
-          let item = HistoryItem(contents: [
-            HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(text.utf8))
-          ])
-          item.title = text
-          return state.history.add(item)
-        }
-
-        @MainActor func save(_ text: String, as alias: String? = nil, in group: String) throws {
-          let item = add(text)
-          try state.history.move(item, toGroupNamed: group)
-          if let alias { try state.history.rename(item, to: alias) }
-        }
-
-        state.history.togglePin(add("随手备忘"))
-        try save("https://example.com/handbook", as: "团队开发手册", in: "工作链接")
-        try save("发布前确认构建、变更记录与回滚步骤", as: "发版核对表", in: "项目备忘")
-        if crowded {
-          try save("git branch --remotes", as: "查看全部远程分支及各环境发布候选分支的跟踪状态并核对命名", in: commands)
-          for index in 1...36 {
-            try save("git show HEAD~\(index)", as: "查看历史提交 \(index)", in: commands)
-          }
-          for index in 4...23 {
-            let number = String(format: "%02d", index)
-            try save("第 \(index) 个分组的示例条目", as: "项目资料 \(index)", in: "示例分组 \(number)")
-          }
-          try save("https://example.com/archive", as: "发布归档索引", in: "高频资料归档")
-          for index in 1...40 {
-            _ = add("工作记录 \(index)")
-          }
-        }
-        try save("git branch --show-current", as: "查看当前分支", in: commands)
-        try save("git log --oneline -5", as: "查看最近提交", in: commands)
-        try save("git status --short", as: "查看工作区状态", in: commands)
-        if previews {
-          let image = NSImage(size: NSSize(width: 160, height: 96), flipped: false) { rect in
-            NSColor(srgbRed: 0.08, green: 0.72, blue: 0.68, alpha: 1).setFill()
-            NSBezierPath(rect: rect).fill()
-            NSColor.white.setFill()
-            let mountain = NSBezierPath()
-            mountain.move(to: NSPoint(x: 25, y: 20))
-            mountain.line(to: NSPoint(x: 76, y: 72))
-            mountain.line(to: NSPoint(x: 123, y: 20))
-            mountain.close()
-            mountain.fill()
-            NSColor.systemYellow.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 110, y: 59, width: 22, height: 22)).fill()
-            return true
-          }
-          let picture = HistoryItem(contents: [
-            HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation!)
-          ])
-          let item = state.history.add(picture)
-          try state.history.move(item, toGroupNamed: "内容预览")
-          try state.history.rename(item, to: "颜色样张")
-          try save("Deploy checklist: confirm build version and owner before release. MIDDLEPROBE verify rollback steps before publishing the final changelog.", in: "内容预览")
-          try save("git status --short --branch", as: "查看分支状态", in: "内容预览")
-          try save("npm run dev", in: "内容预览")
-        }
-        _ = add("本周发布清单")
-        _ = add("待复核的设计稿")
-        _ = add("明天的会议提纲")
-        if crowded {
-          let commandGroup = state.history.groups.first { $0.name == commands }!
-          let count = state.history.members(of: commandGroup).count
-          precondition(state.history.groups.count == 24 && count == 40)
-          print("QA-FIXTURE \(state.history.groups.count) folders; dense group has \(count) members")
-        }
-        panel.open(height: height, at: .center)
-      }
-    }
-    #endif
-"""
-assert app.count(needle) == 1
-delegate.write_text(app.replace(needle, "      ContentView()\n    }\n" + fixture.rstrip() +
-                                "\n  }\n\n  func applicationShouldHandleReopen"))
+source = delegate.read_text()
+anchor = "      ContentView()\n    }\n  }\n\n  func applicationShouldHandleReopen"
+assert source.count(anchor) == 1
+delegate.write_text(
+    source.replace(
+        anchor,
+        "      ContentView()\n    }\n"
+        "    #if DEBUG\n    openMetadataFixture()\n    #endif\n"
+        "  }\n\n  func applicationShouldHandleReopen"
+    )
+    + "\n" + (fixture / "MetadataFixture.swift").read_text()
+)
 
 clipboard = Path("Maccy/Clipboard.swift")
 source = clipboard.read_text()
-assert source.count("private let pasteboard = NSPasteboard.general") == 1
-clipboard.write_text(source.replace("private let pasteboard = NSPasteboard.general",
-                                    'private let pasteboard = NSPasteboard(name: .init("org.maccy.GroupSidebarQA"))'))
+anchor = "private let pasteboard = NSPasteboard.general"
+assert source.count(anchor) == 1
+clipboard.write_text(source.replace(
+    anchor, 'private let pasteboard = NSPasteboard(name: .init("org.maccy.GroupPreviewMetadataQA"))'
+))
 
 tests = Path("MaccyUITests/MaccyUITests.swift")
-tests.write_text(Path(__file__).with_name("Comparison.swift").read_text())
+tests.write_text((fixture / "MetadataTests.swift").read_text())
 plan = Path("Maccy.xctestplan")
-options = json.loads(plan.read_text())
-options["defaultOptions"].pop("testRepetitionMode", None)
-plan.write_text(json.dumps(options))
+settings = json.loads(plan.read_text())
+settings["defaultOptions"].pop("testRepetitionMode", None)
+plan.write_text(json.dumps(settings))

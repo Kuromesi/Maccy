@@ -1,21 +1,21 @@
-name: Maccy sidebar layout and content QA
+name: Maccy group preview metadata QA
 on:
   push:
-    branches: [test/group-sidebar-polish]
+    branches: [test/group-preview-metadata]
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    name: Native group sidebar on macOS 27
+    name: Native group metadata on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: e43c6444b8fc8d92ee1ca22662662f9cbbe75d7b
+      PRODUCT_SHA: 05a195cce65a8f0f83280a1c925249b36eff1108
     steps:
       - uses: actions/checkout@v4
-      - name: Exercise the sidebar with a Chinese native fixture
+      - name: Compare ordinary and grouped metadata in a native fixture
         run: |
           sw_vers
           xcodebuild -version
@@ -28,7 +28,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupSidebarQA test
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -38,6 +38,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-group-sidebar-polish
+          name: Maccy-group-preview-metadata
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error
