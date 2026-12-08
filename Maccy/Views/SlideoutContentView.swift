@@ -107,7 +107,14 @@ private struct GroupPreviewView: View {
         }
       }
       .accessibilityIdentifier("history-group-members")
-      .onMouseMove { appState.navigator.isKeyboardNavigating = false }
+      .onMouseMove {
+        let navigator = appState.navigator
+        if let pending = navigator.hoverSelectionWhileKeyboardNavigating,
+           !members.contains(where: { $0.id == pending }) {
+          navigator.hoverSelectionWhileKeyboardNavigating = nil
+        }
+        navigator.isKeyboardNavigating = false
+      }
       .onChange(of: appState.navigator.leadHistoryItem?.id, initial: true) { _, id in
         if let id, appState.navigator.isKeyboardNavigating {
           scroll.scrollTo(id)
