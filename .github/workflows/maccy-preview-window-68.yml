@@ -1,7 +1,7 @@
-name: Measure Maccy preview window on macOS Intel
+name: Trace Maccy popup content height on macOS Intel
 on:
   push:
-    branches: [test/preview-window-68-intel]
+    branches: [test/preview-height-diagnostics]
 
 permissions:
   contents: read
@@ -35,6 +35,18 @@ jobs:
           if [ -d "$RUNNER_TEMP/Layout68.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Layout68.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
+      - name: Read the panel and scrolling content geometry
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          for log in ~/Library/Containers/com.kuromesi.MaccyPersonal/Data/Library/Caches/maccy-popup-height.log ~/Library/Caches/maccy-popup-height.log; do
+            if [ -f "$log" ]; then
+              cp "$log" "$RUNNER_TEMP/screenshots/height-trace.log"
+              cat "$log"
+              exit 0
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -44,6 +44,7 @@ extension AppDelegate {
           _ = entry("Recent example")
           state.history.expand(nil)
           panel.open(height: state.popup.height, at: .center)
+          tracePreviewGeometry()
           return
         }
         if compact {
@@ -81,6 +82,46 @@ extension AppDelegate {
         panel.open(height: height, at: .center)
       } catch {
         NSApp.presentError(error)
+      }
+    }
+  }
+
+  private func tracePreviewGeometry() {
+    Task { @MainActor in
+      let state = AppState.shared
+      let popup = state.popup
+      let log = URL.cachesDirectory.appending(path: "maccy-popup-height.log")
+      let started = Date()
+      var previous = ""
+      var report = ""
+      do {
+        for _ in 0..<800 {
+          var descendants = panel.contentView.map { [$0] } ?? []
+          var scrolls: [String] = []
+          while let view = descendants.popLast() {
+            descendants.append(contentsOf: view.subviews)
+            if let scroll = view as? NSScrollView {
+              let rect = scroll.convert(scroll.bounds, to: nil)
+              let document = scroll.documentView?.bounds.height ?? 0
+              scrolls.append("scroll=(\(rect.origin.x),\(rect.height)) document=\(document)")
+            }
+          }
+          let sample = [
+            "expanded=\(state.history.expandedGroup != nil) rows=\(state.history.scrollRows.count)",
+            "listHeight=\(popup.listHeight) fixedHeight=\(popup.fixedHeight) height=\(popup.height)",
+            "preferred=\(popup.preferredHeight(for: popup.height)) defaultHeight=\(Defaults[.windowSize].height)",
+            "panel=\(panel.frame) presented=\(panel.isPresented) liveResize=\(panel.inLiveResize) preview=\(state.preview.state)",
+            scrolls.joined(separator: " ")
+          ].joined(separator: " | ")
+          if sample != previous {
+            report += "QA-INTERNAL +\(Date().timeIntervalSince(started)) \(sample)\n"
+            try report.write(to: log, atomically: true, encoding: .utf8)
+            previous = sample
+          }
+          try await Task.sleep(for: .milliseconds(100))
+        }
+      } catch {
+        fatalError("Geometry fixture trace failed: \(error)")
       }
     }
   }
