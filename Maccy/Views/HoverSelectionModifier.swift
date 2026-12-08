@@ -6,19 +6,11 @@ private struct HoverSelectionModifier: ViewModifier {
   var id: UUID
   var isGroupSidebarMember: Bool
 
-  private var movingTowardGroupSidebar: Bool {
-    guard !isGroupSidebarMember, appState.preview.state.isOpen,
-          appState.navigator.selectedGroup != nil, let origin = appState.navigator.lastGroupPointer else { return false }
-    let point = NSEvent.mouseLocation
-    let towardSidebar = appState.preview.placement == .left ? origin.x - point.x : point.x - origin.x
-    return towardSidebar > abs(point.y - origin.y)
-  }
-
   func body(content: Content) -> some View {
     content.onHover { hovering in
       waitingToLeaveGroup = false
       if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {
-        if movingTowardGroupSidebar {
+        if !isGroupSidebarMember, appState.navigator.selectedGroup != nil, appState.navigator.pointerIsHeadingToPreview {
           waitingToLeaveGroup = true
           return
         }
@@ -27,6 +19,11 @@ private struct HoverSelectionModifier: ViewModifier {
         } else {
           appState.navigator.hoverSelectionWhileKeyboardNavigating = id
         }
+      }
+    }
+    .onContinuousHover { phase in
+      if case .active = phase, !isGroupSidebarMember, appState.navigator.leadSelection == id {
+        appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
       }
     }
     .task(id: waitingToLeaveGroup) {

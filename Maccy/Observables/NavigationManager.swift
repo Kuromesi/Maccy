@@ -28,10 +28,18 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
           let group = leadHistoryItem?.item.group, group == history.expandedGroup else { return nil }
     return group
   }
-  @ObservationIgnored var lastGroupPointer: NSPoint?
+  @ObservationIgnored var lastMainRowPointer: NSPoint?
+  var pointerIsHeadingToPreview: Bool {
+    let preview = AppState.shared.preview
+    guard preview.state.isOpen, let origin = lastMainRowPointer else { return false }
+    let point = NSEvent.mouseLocation
+    let towardPreview = preview.placement == .left ? origin.x - point.x : point.x - origin.x
+    return towardPreview > abs(point.y - origin.y)
+  }
+
   private(set) var selectedGroup: HistoryGroup? {
     didSet {
-      if oldValue != selectedGroup { lastGroupPointer = nil }
+      if oldValue != selectedGroup { lastMainRowPointer = nil }
     }
   }
   var hasPreview: Bool { selectedGroup != nil || leadHistoryItem != nil || pasteStackSelected }
@@ -48,6 +56,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   private(set) var leadHistoryItem: HistoryItemDecorator? {
     didSet {
       guard oldValue?.id != leadHistoryItem?.id else { return }
+      lastMainRowPointer = nil
 
       // Announce the visual selection change, keeping repeated navigation updates concise.
       if let item = leadHistoryItem {

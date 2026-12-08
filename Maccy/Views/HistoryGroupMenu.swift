@@ -39,11 +39,15 @@ struct HistoryGroupRow: View {
     .onMouseMove {
       guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
             !appState.navigator.isMultiSelectInProgress else { return }
-      if appState.navigator.selectedGroup == group {
-        appState.navigator.lastGroupPointer = NSEvent.mouseLocation
-      }
       appState.navigator.isKeyboardNavigating = false
-      hoverPending = appState.navigator.selectedGroup != group || !appState.preview.state.isOpen
+      if appState.navigator.selectedGroup == group && appState.preview.state.isOpen {
+        appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
+      } else if appState.navigator.pointerIsHeadingToPreview {
+        hoverPending = true
+      } else {
+        hoverPending = false
+        showMembers()
+      }
     }
     .onHover { if !$0 { hoverPending = false } }
     .onChange(of: appState.navigator.isKeyboardNavigating) {
@@ -51,7 +55,7 @@ struct HistoryGroupRow: View {
     }
     .task(id: hoverPending) {
       guard hoverPending else { return }
-      try? await Task.sleep(for: .milliseconds(300))
+      try? await Task.sleep(for: .milliseconds(180))
       guard !Task.isCancelled, !appState.editingText else { return }
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
@@ -62,7 +66,7 @@ struct HistoryGroupRow: View {
 
   private func showMembers() {
     appState.navigator.selectGroup(group)
-    appState.navigator.lastGroupPointer = NSEvent.mouseLocation
+    appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
     if !appState.preview.state.isOpen { appState.preview.togglePreview() }
   }
 }
