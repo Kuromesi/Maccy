@@ -17,9 +17,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var pasteStack: PasteStack?
   private(set) var groups: [HistoryGroup] = []
   private(set) var expandedGroup: HistoryGroup?
-  private(set) var groupSectionCollapsed = Defaults[.groupSectionCollapsed] {
-    didSet { Defaults[.groupSectionCollapsed] = groupSectionCollapsed }
-  }
   private(set) var scrollRows: [HistoryRow] = []
   private(set) var visiblePins: [HistoryItemDecorator] = []
   var isFiltered: Bool { !searchQuery.isEmpty }
@@ -492,7 +489,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       groups.sort { $0.name < $1.name }
     }
     if let destination {
-      if groupSectionCollapsed { groupSectionCollapsed = false }
       expandedGroup = destination
     }
     refreshVisibleItems()
@@ -511,23 +507,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     guard expandedGroup != group else { return }
     expandedGroup = group
     updateUnpinnedShortcuts()
-  }
-
-  func toggleGroupSection() {
-    groupSectionCollapsed.toggle()
-    updateUnpinnedShortcuts()
-    let navigator = AppState.shared.navigator
-    if groupSectionCollapsed {
-      if navigator.selectedGroup != nil || navigator.leadHistoryItem?.item.group != nil {
-        navigator.selectInitialRow()
-      }
-    } else if let first = scrollRows.first {
-      if navigator.leadSelection == nil {
-        navigator.select(row: first)
-      } else {
-        navigator.scrollTarget = first.id
-      }
-    }
   }
 
   func rename(_ item: HistoryItemDecorator, to name: String) throws {
@@ -669,7 +648,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let recent = showGroups ? unpinnedItems.filter { $0.item.group == nil } : unpinnedItems
     var folders: [HistoryRow] = []
     var visibleMembers: [HistoryItemDecorator] = []
-    if showGroups && !groupSectionCollapsed {
+    if showGroups {
       let sections = Dictionary(grouping: items, by: { $0.item.group?.name })
       for group in groups {
         let members = sections[group.name] ?? []

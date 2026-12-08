@@ -14,13 +14,13 @@ struct HistoryGroupRow: View {
       showMembers()
     } label: {
       HStack(spacing: 6) {
-        Image(systemName: appState.preview.placement == .left ? "chevron.left" : "chevron.right")
-          .font(.caption2.weight(.semibold)).frame(width: 10)
-          .opacity(count == 0 ? 0 : 1)
         Image(systemName: browsing ? "folder.fill" : "folder")
         Text(verbatim: group.name).lineLimit(1)
         Spacer()
-        Text(count.formatted()).font(.caption).monospacedDigit()
+        Text(count.formatted())
+          .font(.caption).monospacedDigit()
+          .foregroundStyle(selected ? Color.white : .secondary)
+          .fixedSize()
       }
       .padding(.horizontal, 9)
       .frame(maxWidth: .infinity, minHeight: Popup.itemHeight, alignment: .leading)

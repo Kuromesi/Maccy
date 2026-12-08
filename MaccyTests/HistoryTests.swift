@@ -57,8 +57,9 @@ extension SharedStateTests {
       #expect(history.visiblePins.isEmpty)
       #expect(history.scrollRows.compactMap(\.entry) == [outside])
       #expect(history.members(of: commands) == [status, diff])
-      #expect(history.scrollRows.contains(.group(commands, count: 2)))
-      #expect(history.navigationRows.first == .group(commands, count: 2))
+      let folderIndex = try #require(history.navigationRows.firstIndex(of: .group(commands, count: 2)))
+      let itemIndex = try #require(history.navigationRows.firstIndex(of: .item(outside)))
+      #expect(folderIndex < itemIndex)
       #expect(outside.shortcuts.first?.key == KeyShortcut.create(character: "1").first?.key)
       #expect(status.shortcuts.first?.key == KeyShortcut.create(character: "2").first?.key)
       let navigator = AppState.shared.navigator
@@ -67,14 +68,10 @@ extension SharedStateTests {
       navigator.selectGroup(commands)
       #expect(navigator.hasPreview)
       #expect(navigator.leadHistoryItem == nil)
-      history.toggleGroupSection()
-      #expect(Defaults[.groupSectionCollapsed])
-      #expect(history.scrollRows == [.item(outside)])
+      navigator.select(item: outside)
       #expect(navigator.leadHistoryItem == outside)
-      history.toggleGroupSection()
-      #expect(!Defaults[.groupSectionCollapsed])
-      #expect(history.scrollRows.first == .group(commands, count: 2))
-      history.expand(nil)
+      #expect(history.expandedGroup == nil)
+      #expect(history.scrollRows.contains(.group(commands, count: 2)))
       #expect(history.scrollRows.compactMap(\.entry) == [outside])
       #expect(status.shortcuts.isEmpty)
       #expect(!diff.shortcuts.isEmpty)
@@ -113,6 +110,25 @@ extension SharedStateTests {
       history.expand(commands)
       #expect(history.scrollRows.compactMap(\.entry).contains(restored))
       #expect(history.groups.filter { $0.name == "Commands" }.count == 1)
+    }
+
+    @Test("A saved collapse preference does not hide stored folders")
+    func savedCollapsePreferenceDoesNotHideGroups() async throws {
+      let snippet = history.add(historyItem("git status"))
+      try history.move(snippet, toGroupNamed: "Legacy commands")
+
+      let preferences = try #require(UserDefaults(suiteName: Defaults.Keys.testingSuiteName))
+      let key = "groupSectionCollapsed"
+      let previousValue = preferences.object(forKey: key)
+      defer { preferences.set(previousValue, forKey: key) }
+      preferences.set(true, forKey: key)
+      #expect(preferences.bool(forKey: key))
+
+      let reloadedHistory = History()
+      try await reloadedHistory.load()
+      let group = try #require(reloadedHistory.groups.first { $0.name == "Legacy commands" })
+      #expect(reloadedHistory.scrollRows.contains(.group(group, count: 1)))
+      #expect(reloadedHistory.members(of: group).map(\.title) == ["git status"])
     }
 
     @Test("History limit preserves grouped items across copies and reloads")
@@ -171,7 +187,7 @@ extension SharedStateTests {
       navigator.selectInitialRow()
       navigator.highlightNext(allowCycle: true)
       #expect(navigator.leadHistoryItem == recent)
-      navigator.highlightPrevious()
+      navigator.selectGroup(folder)
       #expect(navigator.selectedGroup == folder)
       navigator.highlightNext(allowCycle: true)
       #expect(navigator.leadHistoryItem == recent)
@@ -209,6 +225,61 @@ extension SharedStateTests {
       }
       navigator.select(item: recent)
       #expect(history.expandedGroup == nil)
+    }
+
+    @Test("Keyboard navigation stays in a large sidebar group and preserves Command-1")
+    func keyboardNavigatesLargeSidebarGroup() throws {
+      let groupNames = ["Archive", "Commands", "Links", "Notes", "Templates"]
+      for name in groupNames {
+        for index in 1...12 {
+          let item = history.add(historyItem("\(name) \(index)"))
+          try history.move(item, toGroupNamed: name)
+        }
+      }
+      let previous = history.add(historyItem("Previous copy"))
+      let latest = history.add(historyItem("Latest copy"))
+      let folder = try #require(history.groups.first { $0.name == "Links" })
+      let members = history.members(of: folder)
+      let mainRows = history.scrollRows
+      #expect(history.groups.filter { groupNames.contains($0.name) }.count == groupNames.count)
+      #expect(mainRows.compactMap(\.entry) == [latest, previous])
+      #expect(members.count == 12)
+      let groupIndex = try #require(mainRows.firstIndex(of: .group(folder, count: members.count)))
+      let latestIndex = try #require(mainRows.firstIndex(of: .item(latest)))
+      try #require(groupIndex < latestIndex)
+
+      let preview = AppState.shared.preview
+      let previewState = preview.state
+      let previewPlacement = preview.placement
+      defer {
+        preview.cancelAutoOpen()
+        preview.state = previewState
+        preview.placement = previewPlacement
+        history.expand(nil)
+      }
+      preview.state = .open
+      preview.placement = .left
+
+      let navigator = AppState.shared.navigator
+      navigator.selectInitialRow()
+      #expect(navigator.leadHistoryItem == latest)
+      for _ in groupIndex..<latestIndex { navigator.highlightPrevious() }
+      #expect(navigator.selectedGroup == folder)
+      #expect(navigator.moveHorizontally(toward: .left))
+      #expect(navigator.leadHistoryItem == members.first)
+
+      navigator.highlightLast()
+      #expect(navigator.leadHistoryItem == members.last)
+      navigator.highlightNext()
+      #expect(navigator.leadHistoryItem == members.last)
+      #expect(navigator.moveHorizontally(toward: .right))
+      #expect(navigator.selectedGroup == folder)
+      #expect(navigator.scrollTarget == folder.rowID)
+      #expect(history.scrollRows == mainRows)
+
+      let commandOne = try #require(KeyShortcut.create(character: "1").first?.key)
+      let shortcutTargets = history.items.filter { item in item.shortcuts.contains { $0.key == commandOne } }
+      #expect(shortcutTargets == [latest])
     }
 
     @Test("Adding persisted duplicate")

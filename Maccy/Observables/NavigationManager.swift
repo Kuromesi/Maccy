@@ -24,7 +24,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     return history.navigationRows.compactMap(\.entry)
   }
   var selectedMemberGroup: HistoryGroup? {
-    guard !history.isFiltered, !history.groupSectionCollapsed,
+    guard !history.isFiltered,
           let group = leadHistoryItem?.item.group, group == history.expandedGroup else { return nil }
     return group
   }
@@ -107,7 +107,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   func select(id: UUID) {
     if let row = history.navigationRows.first(where: { $0.id == id }) {
       select(row: row)
-    } else if !history.isFiltered, !history.groupSectionCollapsed, let group = history.expandedGroup,
+    } else if !history.isFiltered, let group = history.expandedGroup,
               let member = history.members(of: group).first(where: { $0.id == id }) {
       select(item: member)
     } else if let item = footer.items.first(where: { $0.id == id }) {
@@ -218,7 +218,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   private func showGroup(_ group: HistoryGroup?) {
-    history.expand(history.isFiltered || history.groupSectionCollapsed ? nil : group)
+    history.expand(history.isFiltered ? nil : group)
   }
 
   func selectGroup(_ group: HistoryGroup) {

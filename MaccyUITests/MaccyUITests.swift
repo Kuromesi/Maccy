@@ -149,6 +149,7 @@ class MaccyUITests: XCTestCase {
 
     let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
     assertExists(folder)
+    assertNotExists(app.buttons["history-group-section"])
     hover(items[copy1])
     let recentFrame = items[copy1].frame
     hover(folder)

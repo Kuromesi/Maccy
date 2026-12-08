@@ -95,28 +95,6 @@ struct HistoryListView: View {
         Spacer()
           .frame(height: Popup.verticalSeparatorPadding)
       }
-
-      if hasGroups {
-        Button(action: appState.history.toggleGroupSection) {
-          HStack(spacing: 5) {
-            Image(systemName: appState.history.groupSectionCollapsed ? "chevron.right" : "chevron.down")
-              .font(.caption2)
-            Text("group_section")
-          }
-          .font(.caption.weight(.medium))
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 3)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("group_section"))
-        .accessibilityValue(appState.history.groupSectionCollapsed ? Text("group_collapsed") : Text("group_expanded"))
-        .accessibilityIdentifier("history-group-section")
-        .disabled(appState.editingText)
-        .excludeFromWindowMovableByBackground()
-      }
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)

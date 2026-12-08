@@ -7,6 +7,7 @@ struct HistoryItemView: View {
   var next: HistoryItemDecorator?
   var index: Int
   var maximumThumbnailHeight: CGFloat?
+  var isGroupSidebarMember = false
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -95,8 +96,12 @@ struct HistoryItemView: View {
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {
-        Text(verbatim: item.title).layoutPriority(item.searchContext == nil ? 1 : 0)
-        if let context = item.searchContext {
+        if isGroupSidebarMember, appState.navigator.leadHistoryItem?.id == item.id {
+          MeasuredSidebarTitle(id: item.id, title: item.title).layoutPriority(1)
+        } else {
+          Text(verbatim: item.title).layoutPriority(isGroupSidebarMember || item.searchContext == nil ? 1 : 0)
+        }
+        if !isGroupSidebarMember, let context = item.searchContext {
           HStack(spacing: 3) {
             if context.isGroup { Image(systemName: "folder") }
             Text(context.text)
@@ -105,7 +110,8 @@ struct HistoryItemView: View {
           }
           .font(.caption)
           .layoutPriority(1)
-        } else if item.item.group != nil, item.item.alias != nil, !item.hasImage, item.text != item.title {
+        } else if !isGroupSidebarMember, item.item.group != nil, item.item.alias != nil,
+                  !item.hasImage, item.text != item.title {
           Text(verbatim: item.text.shortened(to: 100)).font(.caption).opacity(0.7)
         }
       }
@@ -120,6 +126,40 @@ struct HistoryItemView: View {
     }
     .accessibilityAction(named: Text("history_item_delete_action")) {
       appState.history.delete(item)
+    }
+  }
+}
+
+enum SidebarTitleTruncation: PreferenceKey {
+  static let defaultValue: UUID? = nil
+
+  static func reduce(value: inout UUID?, nextValue: () -> UUID?) {
+    value = nextValue() ?? value
+  }
+}
+
+private struct MeasuredSidebarTitle: View {
+  let id: UUID
+  let title: String
+
+  var body: some View {
+    let label = Text(verbatim: title)
+    label.background {
+      GeometryReader { visible in
+        label
+          .fixedSize(horizontal: true, vertical: false)
+          .hidden()
+          .background {
+            GeometryReader { natural in
+              Color.clear.preference(
+                key: SidebarTitleTruncation.self,
+                value: natural.size.width > visible.size.width ? id : nil
+              )
+            }
+          }
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
     }
   }
 }

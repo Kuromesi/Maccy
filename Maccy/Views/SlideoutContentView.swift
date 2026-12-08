@@ -14,6 +14,7 @@ struct SlideoutContentView: View {
     Group {
       if let group {
         GroupPreviewView(group: group, members: appState.history.members(of: group), selectedMember: item)
+          .id(group.rowID)
       } else {
         VStack {
           ToolbarView()
@@ -36,6 +37,8 @@ struct SlideoutContentView: View {
 
 private struct GroupPreviewView: View {
   @Environment(AppState.self) private var appState
+  @State private var truncatedTitle: UUID?
+  @State private var groupTitleHeight = Popup.itemHeight
 
   let group: HistoryGroup
   let members: [HistoryItemDecorator]
@@ -43,21 +46,28 @@ private struct GroupPreviewView: View {
 
   var body: some View {
     GeometryReader { geometry in
-      VStack(alignment: .leading, spacing: 6) {
+      let spacing: CGFloat = 6
+      let rowHeight = Popup.itemHeight
+      let available = geometry.size.height
+      let previewHeight = min(available / 3, max(0, available - 2 * (rowHeight + spacing)))
+      let headerLimit = max(rowHeight, min(available / 3, available - previewHeight - rowHeight - 2 * spacing))
+
+      VStack(alignment: .leading, spacing: spacing) {
+        header(maximumTitleHeight: headerLimit)
         memberList
         if !members.isEmpty {
-          VStack(alignment: .leading, spacing: 6) {
-            if let selectedMember {
+          VStack(alignment: .leading, spacing: spacing) {
+            if let selectedMember, needsOriginal(selectedMember) {
               Divider()
               memberPreview(selectedMember)
             }
           }
-          // Keep the member list in place when hovering a row opens its preview.
-          .frame(height: geometry.size.height / 3, alignment: .topLeading)
+          // Reserve this space so showing a preview never moves the hovered member.
+          .frame(height: previewHeight, alignment: .topLeading)
         }
       }
     }
-    .id(group.rowID)
+    .onPreferenceChange(SidebarTitleTruncation.self) { truncatedTitle = $0 }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("history-group-sidebar")
   }
@@ -66,8 +76,6 @@ private struct GroupPreviewView: View {
     ScrollViewReader { scroll in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
-          header.padding(.bottom, 6)
-
           if members.isEmpty {
             Text("group_empty_hint").foregroundStyle(.secondary)
           }
@@ -77,7 +85,8 @@ private struct GroupPreviewView: View {
               item: member,
               previous: index > 0 ? members[index - 1] : nil,
               next: index + 1 < members.count ? members[index + 1] : nil,
-              index: index
+              index: index,
+              isGroupSidebarMember: true
             )
             .id(member.id)
           }
@@ -97,24 +106,39 @@ private struct GroupPreviewView: View {
     }
   }
 
-  private var header: some View {
+  private func header(maximumTitleHeight: CGFloat) -> some View {
     HStack(alignment: .top, spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Image(systemName: "folder")
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        Text(verbatim: group.name)
-          .font(.headline)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("group-preview-name")
+      ScrollView {
+        groupTitle
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupTitleHeight = $0 }
       }
-      .frame(maxWidth: .infinity, minHeight: Popup.itemHeight, alignment: .leading)
+      .frame(height: min(groupTitleHeight, maximumTitleHeight))
+      .scrollBounceBehavior(.basedOnSize)
 
       ToolbarView()
         .disabled(appState.renamingItem != nil)
         // Reserve room for all four tools so hover does not rewrap the group title.
         .frame(width: 96, height: Popup.itemHeight, alignment: .trailing)
     }
+  }
+
+  private var groupTitle: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Image(systemName: "folder")
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      Text(verbatim: group.name)
+        .font(.headline)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("group-preview-name")
+    }
+    .frame(maxWidth: .infinity, minHeight: Popup.itemHeight, alignment: .leading)
+  }
+
+  private func needsOriginal(_ item: HistoryItemDecorator) -> Bool {
+    let original = item.previewText.string
+    return item.item.alias != nil || item.hasImage || item.hasFileURLs || truncatedTitle == item.id
+      || original != item.title || original.contains(where: \.isNewline)
   }
 
   private func memberPreview(_ item: HistoryItemDecorator) -> some View {
