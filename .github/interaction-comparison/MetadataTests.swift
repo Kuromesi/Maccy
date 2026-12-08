@@ -272,6 +272,31 @@ final class GroupPreviewMetadataQA: XCTestCase {
                    .completed)
   }
 
+  func testPointerPathIntoSelectedMembersDetails() {
+    launchLight(narrow: false)
+    showGroup()
+    let upper = row("多行发布说明")
+    let file = row("团队说明文件")
+    hover(upper)
+    XCTAssertTrue(originalPane.waitForExistence(timeout: 5))
+    XCTAssertTrue(upper.isSelected)
+    let panel = app.dialogs.firstMatch
+    let firstRow = upper.frame
+    let nextRow = file.frame
+    let details = originalPane.frame
+    let x = firstRow.midX
+    XCTAssertTrue((nextRow.minX...nextRow.maxX).contains(x))
+    XCTAssertGreaterThan(details.midY, nextRow.maxY)
+    capture("18-details-before-moving-pointer")
+
+    let destination = panel.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: x - panel.frame.minX, dy: details.midY - panel.frame.minY))
+    destination.hover()
+    print("QA-DETAILS-POINTER upper=\(firstRow) intermediate=\(nextRow) destination=\(destination.screenPoint) still-selected=\(upper.isSelected)")
+    capture("19-details-after-moving-pointer")
+    XCTAssertTrue(upper.isSelected, "The active member changes while moving straight from its row into its details")
+  }
+
   private func launchLight(narrow: Bool) {
     continueAfterFailure = false
     app.launchArguments = ["enable-testing", "metadata-fixture", "audit-light", "-AppleLanguages", "(zh-Hans)"]
