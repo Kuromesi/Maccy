@@ -145,18 +145,13 @@ private struct MeasuredSidebarTitle: View {
   var body: some View {
     let label = Text(verbatim: title)
     label.background {
-      GeometryReader { visible in
+      ViewThatFits(in: .horizontal) {
         label
           .fixedSize(horizontal: true, vertical: false)
           .hidden()
-          .background {
-            GeometryReader { natural in
-              Color.clear.preference(
-                key: SidebarTitleTruncation.self,
-                value: natural.size.width > visible.size.width ? id : nil
-              )
-            }
-          }
+        GeometryReader { _ in
+          Color.clear.preference(key: SidebarTitleTruncation.self, value: id)
+        }
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
