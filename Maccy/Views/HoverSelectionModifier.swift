@@ -37,20 +37,9 @@ private struct HoverSelectionModifier: ViewModifier {
     }
     .task(id: waitingToSelect) {
       guard waitingToSelect else { return }
+      // Allow the pointer to pass through another row on its way to the preview or member details.
+      try? await Task.sleep(for: .milliseconds(isGroupSidebarMember ? 150 : 180))
       let navigator = appState.navigator
-      if isGroupSidebarMember {
-        var pointerY = NSEvent.mouseLocation.y
-        // Keep the current details while the pointer is moving downward through the list.
-        while navigator.pendingMemberHover == id && !Task.isCancelled {
-          try? await Task.sleep(for: .milliseconds(55))
-          let nextY = NSEvent.mouseLocation.y
-          if pointerY - nextY <= 1 { break }
-          pointerY = nextY
-        }
-      } else {
-        // Allow the pointer to cross a history row on its way to the preview.
-        try? await Task.sleep(for: .milliseconds(180))
-      }
       guard !Task.isCancelled, waitingToSelect, !appState.editingText, !navigator.isKeyboardNavigating,
             !navigator.isMultiSelectInProgress, !navigator.isDragAndDropInProgress else { return }
       if isGroupSidebarMember, navigator.pendingMemberHover != id { return }
