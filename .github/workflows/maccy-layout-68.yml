@@ -1,7 +1,7 @@
-name: Verify build 68 macOS layout
+name: Verify build 70 macOS layout regressions
 on:
   push:
-    branches: [test/group-layout-68]
+    branches: [test/group-layout-regression-70]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      PRODUCT_SHA: 11a6706f5b2930c431bed5e0b12c5e4c6de3e8ca
+      PRODUCT_SHA: 84853d2085f70d871f855955b935af7e50a8f75c
     steps:
       - uses: actions/checkout@v4
       - name: Test the exact product revision in an isolated native fixture
@@ -36,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-68-native-layout
+          name: Maccy-70-native-layout
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
