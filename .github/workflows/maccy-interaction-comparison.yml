@@ -1,22 +1,39 @@
-name: Maccy hover timing on macOS 27
+name: Maccy Build 82 native regression
 on:
   push:
-    branches: [test/group-hover-timing]
+    branches: [test/build82-native-regression]
 
 permissions:
   contents: read
 
 jobs:
-  hover:
-    name: Build 80 native hover timing
+  native:
+    name: Build 82 ${{ matrix.suite }} on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: mouse
+            fixture: fixture.py
+            tests: -only-testing:MaccyUITests/GroupHoverTimingQA
+          - suite: content
+            fixture: fixture.py
+            tests: -only-testing:MaccyUITests/GroupSidebarQA
+          - suite: details
+            fixture: metadata-fixture.py
+            tests: >-
+              -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset
+              -only-testing:MaccyUITests/GroupPreviewMetadataQA/testGroupedImageUsesSameMetadataAndShowsOriginal
     env:
-      PRODUCT_SHA: 49d1fb1093785ba62de713f5139b445d3d370e22
-      HOVER_VARIANT: build80
+      PRODUCT_SHA: 19205c2999ffadf1039f9e036abbc0f92a25e9bb
+      HOVER_VARIANT: build82
+      FIXTURE: ${{ matrix.fixture }}
+      TESTS: ${{ matrix.tests }}
     steps:
       - uses: actions/checkout@v4
-      - name: Measure native mouse events and verify sidebar interactions
+      - name: Verify the pinned Build 82 commit with native XCTest
         run: |
           sw_vers
           xcodebuild -version
@@ -25,22 +42,20 @@ jobs:
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
-          python3 "$RUNNER_TEMP/fixture/fixture.py"
+          python3 "$RUNNER_TEMP/fixture/$FIXTURE"
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
-            -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename \
-            -only-testing:MaccyUITests/GroupHoverTimingQA/testFirstEntryToSingleTextFolder \
-            -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members test
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
+            $TESTS test
       - name: Export native screenshots and test diagnostics
         if: always()
         run: |
-          if [ -d "$RUNNER_TEMP/Hover.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Hover.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          if [ -d "$RUNNER_TEMP/Native.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Native.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-hover-build80
+          name: Maccy-build82-${{ matrix.suite }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
