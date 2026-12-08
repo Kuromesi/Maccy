@@ -7,6 +7,13 @@ final class GroupHoverTimingQA: XCTestCase {
     let time: UInt64
     let kind: String
     let label: String
+
+    var point: CGPoint? {
+      guard kind == "receipt" else { return nil }
+      let values = label.split(separator: ",")
+      guard values.count == 3, let x = Double(values[1]), let y = Double(values[2]) else { return nil }
+      return CGPoint(x: x, y: y)
+    }
   }
 
   private let app = XCUIApplication()
@@ -14,7 +21,6 @@ final class GroupHoverTimingQA: XCTestCase {
   private let variant = "__HOVER_VARIANT__"
   private let recentName = "明天的会议提纲"
   private let groupName = "内容预览"
-  private var eventMarker: Int64 = 730_000
 
   override func tearDown() async throws {
     app.terminate()
@@ -33,14 +39,14 @@ final class GroupHoverTimingQA: XCTestCase {
       enterGroup()
       let folderPointer = folder.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
       let straight = CGPoint(x: folderPointer.x, y: recent.frame.midY)
-      downSamples.append(try measure(straight, route: "down-from-folder"))
+      downSamples.append(try measure(straight, target: recent.frame, route: "down-from-folder"))
       assertRecentPreview()
 
       enterGroup()
       hover(member)
       XCTAssertTrue(app.staticTexts["git status --short --branch"].waitForExistence(timeout: 5))
       let back = CGPoint(x: recent.frame.midX, y: recent.frame.midY)
-      backSamples.append(try measure(back, route: "back-from-member"))
+      backSamples.append(try measure(back, target: recent.frame, route: "back-from-member"))
       assertRecentPreview()
     }
 
@@ -64,18 +70,17 @@ final class GroupHoverTimingQA: XCTestCase {
     clickPencil(of: row("npm run dev"), expectedTitle: "npm run dev")
   }
 
-  private func measure(_ destination: CGPoint, route: String) throws -> Double {
-    let posted = try move(to: destination)
-    let token = String(eventMarker) + ","
-    let deadline = posted + 1_500_000_000
+  private func measure(_ destination: CGPoint, target: CGRect, route: String) throws -> Double {
+    let started = move(to: destination)
+    let deadline = DispatchTime.now().uptimeNanoseconds + 1_500_000_000
     var received: Entry?
     var state: Entry?
     var highlight: Entry?
     var sidebar: Entry?
 
     while DispatchTime.now().uptimeNanoseconds < deadline {
-      let samples = entries(after: posted)
-      received = samples.first { $0.kind == "receipt" && $0.label.hasPrefix(token) }
+      let samples = entries(after: started)
+      received = samples.first { $0.point.map(target.contains) ?? false }
       state = samples.first { $0.kind == "state" && $0.label == recentName }
       highlight = samples.first { $0.kind == "highlight" && $0.label.hasPrefix(recentName) }
       sidebar = samples.first { $0.kind == "sidebar" && $0.label == recentName }
@@ -83,17 +88,19 @@ final class GroupHoverTimingQA: XCTestCase {
       Thread.sleep(forTimeInterval: 0.004)
     }
 
-    let delivered = try XCTUnwrap(received, "Tagged mouseMoved was not received: \(entries(after: posted))")
-    let selected = try XCTUnwrap(state, "Selection never changed: \(entries(after: posted))")
-    let shown = try XCTUnwrap(highlight, "The recent row did not highlight: \(entries(after: posted))")
-    let updated = try XCTUnwrap(sidebar, "The preview did not switch: \(entries(after: posted))")
+    let samples = entries(after: started)
+    let delivered = try XCTUnwrap(received, "No native pointer event entered the recent row: \(samples)")
+    let selected = try XCTUnwrap(state, "Selection never changed: \(samples)")
+    let shown = try XCTUnwrap(highlight, "The recent row did not highlight: \(samples)")
+    let updated = try XCTUnwrap(sidebar, "The preview did not switch: \(samples)")
 
-    let totalState = milliseconds(selected.time, after: posted)
     let deliveryState = milliseconds(selected.time, after: delivered.time)
     let deliveryHighlight = milliseconds(shown.time, after: delivered.time)
     let deliverySidebar = milliseconds(updated.time, after: delivered.time)
-    print("QA-HOVER \(variant) \(route) delivered=\(delivered.label) post→delivery=\(milliseconds(delivered.time, after: posted))ms post→selection=\(totalState)ms delivery→selection=\(deliveryState)ms delivery→highlight=\(deliveryHighlight)ms delivery→sidebar=\(deliverySidebar)ms")
+    let count = samples.filter { $0.point.map(target.contains) ?? false }.count
+    print("QA-HOVER \(variant) \(route) delivered=\(delivered.label) native-events-in-row=\(count) delivery→selection=\(deliveryState)ms delivery→highlight=\(deliveryHighlight)ms delivery→sidebar=\(deliverySidebar)ms")
 
+    XCTAssertGreaterThanOrEqual(deliveryState, 0)
     if variant == "baseline" {
       XCTAssertGreaterThan(deliveryState, 240)
       XCTAssertLessThan(deliveryState, 800)
@@ -128,23 +135,19 @@ final class GroupHoverTimingQA: XCTestCase {
     let crossing = try XCTUnwrap(steps.firstIndex { point in historyRows.contains { $0.contains(point) } },
                                  "The pointer must cross ordinary history on its way into the sidebar")
     XCTAssertGreaterThan(abs(end.x - start.x), abs(end.y - start.y))
-    let started = try move(to: start)
-    Thread.sleep(forTimeInterval: 0.025)
-    var crossingMarker: Int64 = 0
-    for (index, point) in steps.enumerated() {
-      _ = try move(to: point)
-      if index == crossing { crossingMarker = eventMarker }
-      Thread.sleep(forTimeInterval: index == crossing ? 0.075 : 0.012)
-    }
+    move(to: start)
+    let started = move(to: end)
 
     let pencil = app.buttons["history-item-rename"]
     XCTAssertTrue(pencil.waitForExistence(timeout: 5), app.debugDescription)
     XCTAssertTrue(heading.exists)
     XCTAssertTrue(target.frame.insetBy(dx: -1, dy: -1).contains(pencil.frame))
     let samples = entries(after: started)
-    XCTAssertTrue(samples.contains { $0.kind == "receipt" && $0.label.hasPrefix(String(crossingMarker) + ",") })
+    let crossed = try XCTUnwrap(samples.compactMap(\.point).first { point in
+      historyRows.contains { $0.contains(point) }
+    }, "The system did not dispatch a pointer move through an ordinary row: \(samples)")
     XCTAssertFalse(samples.contains { $0.kind == "state" && historyRowsLabels.contains($0.label) })
-    print("QA-DIAGONAL \(variant) \(groupOnRight ? "left" : "right") \(title) start=\(start) crossing=\(steps[crossing]) end=\(end)")
+    print("QA-DIAGONAL \(variant) \(groupOnRight ? "left" : "right") \(title) start=\(start) planned-crossing=\(steps[crossing]) native-crossing=\(crossed) end=\(end)")
   }
 
   private var historyRowsLabels: [String] {
@@ -164,15 +167,14 @@ final class GroupHoverTimingQA: XCTestCase {
   }
 
   @discardableResult
-  private func move(to point: CGPoint) throws -> UInt64 {
-    let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                                      mouseCursorPosition: point, mouseButton: .left))
-    eventMarker += 1
-    event.setIntegerValueField(.eventSourceUserData, value: eventMarker)
-    let posted = DispatchTime.now().uptimeNanoseconds
-    event.timestamp = posted
-    event.post(tap: .cghidEventTap)
-    return posted
+  private func move(to point: CGPoint) -> UInt64 {
+    let panel = app.dialogs.firstMatch
+    let origin = panel.frame.origin
+    let target = panel.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y))
+    let started = DispatchTime.now().uptimeNanoseconds
+    target.hover()
+    return started
   }
 
   private var groupRow: XCUIElement {

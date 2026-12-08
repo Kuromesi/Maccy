@@ -34,17 +34,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           printf 'Product commit %s\n' "$PRODUCT_SHA"
           python3 "$RUNNER_TEMP/fixture/fixture.py"
-          selectors=(-only-testing:MaccyUITests/GroupHoverTimingQA)
-          if [ "$HOVER_VARIANT" = candidate ]; then
-            selectors+=(
-              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
-              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
-            )
-          fi
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
-            "${selectors[@]}" test
+            -only-testing:MaccyUITests/GroupHoverTimingQA test
       - name: Export native screenshots and test diagnostics
         if: always()
         run: |

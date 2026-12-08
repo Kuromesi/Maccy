@@ -11,13 +11,13 @@ enum HoverTimingProbe {
   static func install() {
     enabled = true
     board.clearContents()
-    _ = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { event in
-      if let quartz = event.cgEvent {
-        let marker = quartz.getIntegerValueField(.eventSourceUserData)
-        let point = quartz.location
-        MainActor.assumeIsolated {
-          record("receipt", "\(marker),\(point.x),\(point.y)")
-        }
+    _ = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseEntered]) { event in
+      MainActor.assumeIsolated {
+        let screenPoint = event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+        let point = event.cgEvent?.location ?? CGPoint(
+          x: screenPoint.x, y: (NSScreen.main?.frame.maxY ?? 0) - screenPoint.y
+        )
+        record("receipt", "\(event.type.rawValue),\(point.x),\(point.y)")
       }
       return event
     }
