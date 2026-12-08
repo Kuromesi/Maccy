@@ -104,6 +104,7 @@ class SlideoutController {
 
   private var windowAnimationOrigin: CGPoint?
   private var windowAnimationOriginBaseState: SlideoutState = .closed
+  private var transitionNumber = 0
 
   private var autoOpenTask: Task<Void, Never>?
   private var autoOpenSuppressed = false
@@ -180,17 +181,20 @@ class SlideoutController {
       }
     }
 
+    transitionNumber += 1
+    let thisTransition = transitionNumber
     let expectedState = state
     NSAnimationContext.runAnimationGroup { context in
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       context.duration = Self.animationDuration
+      context.completionHandler = {
+        guard self.transitionNumber == thisTransition, self.state == expectedState else { return }
+        self.state = expectedState.animationDone()
+        // A folder can change height while the preview is sliding. Apply the latest measurement now.
+        let appState = AppState.shared
+        appState.appDelegate?.panel.verticallyResize(to: appState.popup.preferredHeight(for: appState.popup.height))
+      }
       window.animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
-    } completionHandler: {
-      guard self.state == expectedState else { return }
-      self.state = expectedState.animationDone()
-      // A folder can change height while the preview is sliding. Apply the latest measurement now.
-      let appState = AppState.shared
-      appState.appDelegate?.panel.verticallyResize(to: appState.popup.preferredHeight(for: appState.popup.height))
     }
   }
 

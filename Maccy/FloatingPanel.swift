@@ -60,10 +60,14 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
         }
       )
     )
-    // The panel owns its frame, including the extra width for the preview.
-    // Content-derived window constraints would resize it again during layout.
+    // AppKit owns the window frame. The SwiftUI content follows the panel,
+    // including while the preview slides in or the number of group rows changes.
+    let container = NSView(frame: NSRect(origin: .zero, size: contentRect.size))
     hostingView.sizingOptions = []
-    contentView = hostingView
+    hostingView.frame = container.bounds
+    hostingView.autoresizingMask = [.width, .height]
+    container.addSubview(hostingView)
+    contentView = container
     applyRoundedCorners()
   }
 
@@ -88,8 +92,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
     let size = Defaults[.windowSize]
-    let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
-    let finalHeight = max(min(height, size.height), miniumHeight)
+    let finalHeight = AppState.shared.popup.preferredHeight(for: height)
     setContentSize(NSSize(width: size.width, height: finalHeight))
     setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
     orderFrontRegardless()
