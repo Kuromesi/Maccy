@@ -18,6 +18,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private(set) var groups: [HistoryGroup] = []
   private(set) var expandedGroup: HistoryGroup?
   private(set) var scrollRows: [HistoryRow] = []
+  private var displayedQuery = ""
   private(set) var visiblePins: [HistoryItemDecorator] = []
   var isFiltered: Bool { !searchQuery.isEmpty }
 
@@ -506,8 +507,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func expand(_ group: HistoryGroup?) {
     guard expandedGroup != group else { return }
     expandedGroup = group
-    // The main rows stay in place. Only the numbered shortcuts after recent items can change.
-    updateNumberedShortcuts(keepingCommonPrefix: true)
+    if displayedQuery != searchQuery {
+      // A hover can arrive before the pending search refresh.
+      updateSearchResults()
+    } else {
+      updateNumberedShortcuts(keepingCommonPrefix: true)
+    }
   }
 
   func rename(_ item: HistoryItemDecorator, to name: String) throws {
@@ -656,6 +661,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
     }
     scrollRows = folders + recent.map(HistoryRow.item)
+    displayedQuery = searchQuery
 
     updateNumberedShortcuts(keepingCommonPrefix: false)
   }
