@@ -506,7 +506,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func expand(_ group: HistoryGroup?) {
     guard expandedGroup != group else { return }
     expandedGroup = group
-    updateUnpinnedShortcuts()
+    // The main rows stay in place. Only the numbered shortcuts after recent items can change.
+    updateNumberedShortcuts(keepingCommonPrefix: true)
   }
 
   func rename(_ item: HistoryItemDecorator, to name: String) throws {
@@ -647,23 +648,29 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     visiblePins = showGroups ? pinnedItems.filter { $0.item.group == nil } : pinnedItems
     let recent = showGroups ? unpinnedItems.filter { $0.item.group == nil } : unpinnedItems
     var folders: [HistoryRow] = []
-    var visibleMembers: [HistoryItemDecorator] = []
     if showGroups {
       let sections = Dictionary(grouping: items, by: { $0.item.group?.name })
       for group in groups {
         let members = sections[group.name] ?? []
         folders.append(.group(group, count: members.count))
-        if group == expandedGroup {
-          visibleMembers = members
-        }
       }
     }
     scrollRows = folders + recent.map(HistoryRow.item)
 
-    for item in numberedItems where item.isUnpinned { item.shortcuts = [] }
-    let candidates = ConcatenatedCollection(recent, visibleMembers)
-    numberedItems = Array(candidates.lazy.filter { $0.isUnpinned && $0.isVisible }.prefix(9))
-    for (index, item) in numberedItems.enumerated() {
+    updateNumberedShortcuts(keepingCommonPrefix: false)
+  }
+
+  private func updateNumberedShortcuts(keepingCommonPrefix: Bool) {
+    var next = Array(scrollRows.lazy.compactMap(\.entry).filter { $0.isVisible && $0.isUnpinned }.prefix(9))
+    if next.count < 9, !isFiltered, let group = expandedGroup {
+      let members = items.lazy.filter { $0.item.group == group && $0.isVisible && $0.isUnpinned }
+      next.append(contentsOf: members.prefix(9 - next.count))
+    }
+
+    let kept = keepingCommonPrefix ? zip(numberedItems, next).prefix(while: { $0.0 == $0.1 }).count : 0
+    for item in numberedItems.dropFirst(kept) where item.isUnpinned { item.shortcuts = [] }
+    numberedItems = next
+    for (index, item) in next.enumerated().dropFirst(kept) {
       item.shortcuts = KeyShortcut.create(character: String(index + 1))
     }
   }

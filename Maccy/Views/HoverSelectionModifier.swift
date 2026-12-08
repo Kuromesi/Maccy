@@ -2,16 +2,16 @@ import SwiftUI
 
 private struct HoverSelectionModifier: ViewModifier {
   @Environment(AppState.self) private var appState
-  @State private var waitingToLeaveGroup = false
+  @State private var waitingToSelect = false
   var id: UUID
   var isGroupSidebarMember: Bool
 
   func body(content: Content) -> some View {
     content.onHover { hovering in
-      waitingToLeaveGroup = false
+      waitingToSelect = false
       if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {
-        if !isGroupSidebarMember, appState.navigator.selectedGroup != nil, appState.navigator.pointerIsHeadingToPreview {
-          waitingToLeaveGroup = true
+        if !isGroupSidebarMember, !appState.history.groups.isEmpty, appState.navigator.pointerIsHeadingToPreview {
+          waitingToSelect = true
           return
         }
         if !appState.navigator.isKeyboardNavigating && !appState.navigator.isMultiSelectInProgress {
@@ -26,9 +26,9 @@ private struct HoverSelectionModifier: ViewModifier {
         appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
       }
     }
-    .task(id: waitingToLeaveGroup) {
-      guard waitingToLeaveGroup else { return }
-      // Allow the pointer to cross other rows diagonally on its way into the sidebar.
+    .task(id: waitingToSelect) {
+      guard waitingToSelect else { return }
+      // Keep the current preview when the pointer crosses a row on its way to the sidebar.
       try? await Task.sleep(for: .milliseconds(180))
       guard !Task.isCancelled, !appState.editingText, !appState.navigator.isKeyboardNavigating,
             !appState.navigator.isMultiSelectInProgress, !appState.navigator.isDragAndDropInProgress else { return }
