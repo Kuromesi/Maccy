@@ -97,8 +97,6 @@ class Popup {
   }
 
   func preferredHeight(for newHeight: CGFloat) -> CGFloat {
-    var height = newHeight
-
     var minHeight = self.minimumHeight
     // If the preview is non-empty make sure the window accomodates for it to be visible.
     if AppState.shared.preview.state.isOpen && AppState.shared.navigator.leadSelection != nil {
@@ -106,9 +104,7 @@ class Popup {
     }
     minHeight = max(headerHeight + Self.verticalPadding, minHeight)
 
-    height = max(height, minHeight)
-    height = min(height, Defaults[.windowSize].height)
-    return height
+    return max(min(newHeight, Defaults[.windowSize].height), minHeight)
   }
 
   func resize(height: CGFloat) {

@@ -72,7 +72,6 @@ class SlideoutController {
 
   let minimumContentWidth: CGFloat = 200
   var contentResizeWidth: CGFloat = 0
-  var contentAnimationWidth: CGFloat?
 
   let minimumSlideoutWidth: CGFloat = 200
   var slideoutResizeWidth: CGFloat = 0
@@ -102,8 +101,9 @@ class SlideoutController {
     return AppState.shared.appDelegate?.panel
   }
 
-  private var windowAnimationOrigin: CGPoint?
-  private var windowAnimationOriginBaseState: SlideoutState = .closed
+  private var transitionAnchorX: CGFloat = 0
+  private var screenAdjustmentX: CGFloat = 0
+  private var transitionNumber = 0
 
   private var autoOpenTask: Task<Void, Never>?
   private var autoOpenSuppressed = false
@@ -114,27 +114,18 @@ class SlideoutController {
     self.onSlideoutResize = onSlideoutResize
   }
 
-  private func togglePreviewStateWithAnimation(windowFrame: NSRect) {
-    let newValue = state.toggleWithAnimation()
-    if !state.isAnimating && newValue.isAnimating {
-      contentAnimationWidth = contentWidth
-      windowAnimationOrigin = windowFrame.origin
-      windowAnimationOriginBaseState = state
-    }
-    state = newValue
+  func closedOriginX(for frame: NSRect) -> CGFloat {
+    if state.isAnimating { return transitionAnchorX }
+    if state == .closed { return frame.minX }
+    return frame.minX + (placement == .left ? slideoutWidth : 0) - screenAdjustmentX
   }
 
-  func computePlacement(window: NSWindow, for size: NSSize) -> SlideoutPlacement {
-    guard let screen = window.screen?.frame else { return placement }
-    let windowFrame = window.frame
-    if !AppState.shared.history.groups.isEmpty && windowFrame.minX - slideoutWidth >= screen.minX {
+  func computePlacement(contentX: CGFloat, expandedWidth: CGFloat, in screen: NSRect?) -> SlideoutPlacement {
+    guard let screen else { return placement }
+    if !AppState.shared.history.groups.isEmpty && contentX - slideoutWidth >= screen.minX {
       return .left
     }
-    if windowFrame.minX + size.width > screen.maxX {
-      return .left
-    } else {
-      return .right
-    }
+    return contentX + expandedWidth > screen.maxX ? .left : .right
   }
 
   func computeSizeWithPreview(_ size: NSSize, state newState: SlideoutState) -> NSSize {
@@ -162,35 +153,35 @@ class SlideoutController {
 
     guard let window = nswindow else { return }
     cancelAutoOpen()
-    togglePreviewStateWithAnimation(windowFrame: window.frame)
+    transitionAnchorX = closedOriginX(for: window.frame)
+    state = state.toggleWithAnimation()
     var newSize = window.frame.size
     newSize.width = contentWidth
     newSize = computeSizeWithPreview(newSize, state: state)
+    var newOrigin = NSPoint(x: transitionAnchorX, y: window.frame.maxY - newSize.height)
     if state.isOpen {
-      placement = computePlacement(window: window, for: newSize)
+      let screen = window.screen?.visibleFrame
+      placement = computePlacement(contentX: transitionAnchorX, expandedWidth: newSize.width, in: screen)
+      let proposedX = transitionAnchorX - (placement == .left ? slideoutWidth : 0)
+      // When neither side has room, shift both panes together and remember the shift for closing.
+      newOrigin.x = screen.map { max($0.minX, min(proposedX, $0.maxX - newSize.width)) } ?? proposedX
+      screenAdjustmentX = newOrigin.x - proposedX
     }
 
-    var newOrigin = windowAnimationOrigin ?? window.frame.origin
-    newOrigin.y = window.frame.maxY - newSize.height
-    if placement == .left {
-      if windowAnimationOriginBaseState == .closed && state.isOpen {
-        newOrigin.x -= slideoutWidth
-      } else if windowAnimationOriginBaseState == .open && !state.isOpen {
-        newOrigin.x += slideoutWidth
-      }
-    }
-
+    transitionNumber += 1
+    let thisTransition = transitionNumber
     let expectedState = state
     NSAnimationContext.runAnimationGroup { context in
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       context.duration = Self.animationDuration
+      context.completionHandler = {
+        guard self.transitionNumber == thisTransition, self.state == expectedState else { return }
+        self.state = expectedState.animationDone()
+        // A folder can change height while the preview is sliding. Apply the latest measurement now.
+        let appState = AppState.shared
+        appState.appDelegate?.panel.verticallyResize(to: appState.popup.preferredHeight(for: appState.popup.height))
+      }
       window.animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
-    } completionHandler: {
-      guard self.state == expectedState else { return }
-      self.state = expectedState.animationDone()
-      // A folder can change height while the preview is sliding. Apply the latest measurement now.
-      let appState = AppState.shared
-      appState.appDelegate?.panel.verticallyResize(to: appState.popup.preferredHeight(for: appState.popup.height))
     }
   }
 

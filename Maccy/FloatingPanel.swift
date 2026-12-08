@@ -60,10 +60,14 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
         }
       )
     )
-    // The panel owns its frame, including the extra width for the preview.
-    // Content-derived window constraints would resize it again during layout.
+    // AppKit owns the window frame. The SwiftUI content follows the panel,
+    // including while the preview slides in or the number of group rows changes.
+    let container = NSView(frame: NSRect(origin: .zero, size: contentRect.size))
     hostingView.sizingOptions = []
-    contentView = hostingView
+    hostingView.frame = container.bounds
+    hostingView.autoresizingMask = [.width, .height]
+    container.addSubview(hostingView)
+    contentView = container
     applyRoundedCorners()
   }
 
@@ -88,8 +92,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
     let size = Defaults[.windowSize]
-    let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
-    let finalHeight = max(min(height, size.height), miniumHeight)
+    let finalHeight = AppState.shared.popup.preferredHeight(for: height)
     setContentSize(NSSize(width: size.width, height: finalHeight))
     setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
     orderFrontRegardless()
@@ -113,9 +116,10 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
 
   func determinePreviewPlacement() {
     let preview = AppState.shared.preview
-    guard !preview.state.isOpen else { return }
-    let newSize = preview.computeSizeWithPreview(frame.size, state: .open)
-    preview.placement = preview.computePlacement(window: self, for: newSize)
+    guard preview.state == .closed else { return }
+    preview.placement = preview.computePlacement(
+      contentX: frame.minX, expandedWidth: preview.contentWidth + preview.slideoutWidth, in: screen?.visibleFrame
+    )
   }
 
   func saveWindowPosition() {
@@ -123,7 +127,7 @@ class FloatingPanel: NSPanel, NSWindowDelegate {
       // Only store the size of the window without the preview
       let width = AppState.shared.preview.contentWidth
 
-      let anchorX = frame.minX + width / 2 - screenFrame.minX
+      let anchorX = AppState.shared.preview.closedOriginX(for: frame) + width / 2 - screenFrame.minX
       let anchorY = frame.maxY - screenFrame.minY
       Defaults[.windowPosition] = NSPoint(x: anchorX / screenFrame.width, y: anchorY / screenFrame.height)
     }
