@@ -1,7 +1,7 @@
-name: Maccy Build 84 native sidebar layout
+name: Maccy Build 85 native sidebar layout
 on:
   push:
-    branches: [test/sidebar-layout-84]
+    branches: [test/sidebar-layout-85]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 29efd872a13599725bb31c77e58016f20f3998d2
+      PRODUCT_SHA: 2dac4fc9450c72bb6a749924360abd717a3ef173
     steps:
       - uses: actions/checkout@v4
       - name: Exercise narrow and light previews with synthetic data
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-Build84-sidebar-layout
+          name: Maccy-Build85-sidebar-layout
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error

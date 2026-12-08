@@ -291,27 +291,32 @@ final class GroupPreviewMetadataQA: XCTestCase {
     showGroup()
     let upper = row("多行发布说明")
     let lower = row(alias)
-    hover(upper)
-    XCTAssertTrue(originalPane.waitForExistence(timeout: 5))
-    XCTAssertTrue(upper.isSelected)
     let panel = app.dialogs.firstMatch
-    let firstRow = upper.frame
-    let nextRow = lower.frame
-    let details = originalPane.frame
-    let x = firstRow.midX
-    XCTAssertTrue((nextRow.minX...nextRow.maxX).contains(x))
-    XCTAssertGreaterThanOrEqual(nextRow.minY, firstRow.maxY)
-    XCTAssertGreaterThan(details.midY, nextRow.maxY)
-    capture("18-details-before-moving-pointer")
+    for attempt in 0..<3 {
+      hover(upper)
+      XCTAssertTrue(originalPane.waitForExistence(timeout: 5))
+      XCTAssertTrue(upper.isSelected)
+      let firstRow = upper.frame
+      let nextRow = lower.frame
+      let details = originalPane.frame
+      let x = attempt == 1 ? firstRow.midX : firstRow.minX + firstRow.width * 0.6
+      XCTAssertTrue((nextRow.minX...nextRow.maxX).contains(x))
+      XCTAssertGreaterThanOrEqual(nextRow.minY, firstRow.maxY)
+      XCTAssertGreaterThan(details.midY, nextRow.maxY)
+      if attempt == 0 { capture("18-details-before-moving-pointer") }
 
-    let destination = panel.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: x - panel.frame.minX, dy: details.midY - panel.frame.minY))
-    destination.hover()
-    print("QA-DETAILS-POINTER upper=\(firstRow) intermediate=\(nextRow) destination=\(destination.screenPoint) still-selected=\(upper.isSelected)")
-    capture("19-details-after-moving-pointer")
-    XCTAssertTrue(upper.isSelected, "The active member changes while moving straight from its row into its details")
-    hover(lower)
-    XCTAssertTrue(lower.isSelected)
+      let destination = panel.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: x - panel.frame.minX, dy: details.midY - panel.frame.minY))
+      destination.hover()
+      let selectionChanged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !upper.isSelected }, object: nil)
+      selectionChanged.isInverted = true
+      let stillSelected = XCTWaiter.wait(for: [selectionChanged], timeout: 0.4)
+      print("QA-DETAILS-POINTER attempt=\(attempt + 1) upper=\(firstRow) intermediate=\(nextRow) destination=\(destination.screenPoint) kept-selection=\(stillSelected == .completed)")
+      if attempt == 0 { capture("19-details-after-moving-pointer") }
+      XCTAssertEqual(stillSelected, .completed)
+      hover(lower)
+      XCTAssertTrue(lower.isSelected)
+    }
   }
 
   func testNarrowDatesKeepLabelAndTimestampTogetherInEnglish() {
