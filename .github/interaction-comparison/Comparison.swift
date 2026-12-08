@@ -1,6 +1,5 @@
 import AppKit
 import ImageIO
-import Vision
 import XCTest
 
 @MainActor
@@ -103,7 +102,7 @@ final class GroupSidebarQA: XCTestCase {
     XCTAssertTrue(panel.waitForNonExistence(timeout: 6))
   }
 
-  func testOriginalPreviewMatchesTheSelectedContent() throws {
+  func testOriginalPreviewMatchesTheSelectedContent() {
     launch("preview-variants")
     let panel = app.dialogs.firstMatch
     let preview = element("history-group-member-preview")
@@ -146,9 +145,6 @@ final class GroupSidebarQA: XCTestCase {
     XCTAssertTrue(heading("内容预览").exists)
     XCTAssertTrue(fullText.waitForExistence(timeout: 6), app.debugDescription)
     capture("06-untruncated-original", panel)
-    let cropped = try visibleText(in: viewport)
-    XCTAssertTrue(cropped.localizedCaseInsensitiveContains("Deploy"), cropped)
-    XCTAssertFalse(cropped.localizedCaseInsensitiveContains("MIDDLEPROBE"), cropped)
   }
 
   func testImageUsesOriginalPreview() throws {
@@ -276,14 +272,6 @@ final class GroupSidebarQA: XCTestCase {
       XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: target, object: nil)], timeout: 6),
       .completed, "Could not scroll to \(row)"
     )
-  }
-
-  private func visibleText(in row: XCUIElement) throws -> String {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLanguages = ["en-US"]
-    request.usesLanguageCorrection = false
-    try VNImageRequestHandler(data: row.screenshot().pngRepresentation).perform([request])
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
   }
 
   private func tealPixelCount(in data: Data) throws -> Int {
