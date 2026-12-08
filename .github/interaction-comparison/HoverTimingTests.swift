@@ -162,7 +162,16 @@ final class GroupHoverTimingQA: XCTestCase {
     let start = CGPoint(x: recent.frame.maxX - 35, y: recent.frame.midY)
     move(to: start)
     let began = move(to: toolbar)
+    let delivered = NSPredicate { _, _ in
+      let points = self.entries(after: began).compactMap(\.point)
+      return points.contains(where: folder.contains) && points.contains(where: pinned.contains)
+    }
+    let received = XCTWaiter.wait(
+      for: [XCTNSPredicateExpectation(predicate: delivered, object: nil)], timeout: 4
+    )
     let samples = entries(after: began)
+    print("QA-TOOLBAR-ROUTE start=\(start) folder=\(folder) pinned=\(pinned) end=\(toolbar) \(samples.map { "\($0.kind):\($0.label)" })")
+    XCTAssertEqual(received, .completed, "A native movement must cross both the folder and the pinned row")
     let crossing = try XCTUnwrap(samples.compactMap(\.point).first(where: folder.contains),
                                  "No native event crossed the folder: \(samples)")
     let pinnedCrossing = try XCTUnwrap(samples.compactMap(\.point).first(where: pinned.contains),
@@ -227,9 +236,33 @@ final class GroupHoverTimingQA: XCTestCase {
   private func diagonalEntry(to title: String, groupOnRight: Bool) throws {
     enterGroup()
     let folder = groupRow.frame
-    let viewport = app.scrollViews["history-group-members"].frame
+    let members = app.scrollViews["history-group-members"]
     let target = row(title)
+    let panel = app.dialogs.firstMatch
     XCTAssertTrue(target.waitForExistence(timeout: 6), app.debugDescription)
+    let panelFrame = panel.frame
+    let initialViewport = members.frame
+    let initialTarget = target.frame
+    let recentFrame = row(recentName).frame
+    print("QA-DIAGONAL-LAYOUT \(title) panel=\(panelFrame) viewport=\(initialViewport) row=\(initialTarget)")
+    XCTAssertLessThanOrEqual(initialTarget.height, initialViewport.height + 1)
+    if !initialViewport.insetBy(dx: -1, dy: -1).contains(initialTarget) {
+      capture("15-sidebar-image-before-scroll")
+      // Expose the member with a real wheel gesture and keep the original diagonal path.
+      let pointer = members.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.6))
+      pointer.scroll(byDeltaX: 0, deltaY: -120)
+      let visible = NSPredicate { _, _ in members.frame.insetBy(dx: -1, dy: -1).contains(target.frame) }
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 4),
+        .completed, "The clipped member must be reachable by scrolling. \(app.debugDescription)"
+      )
+      XCTAssertTrue(heading.exists)
+      XCTAssertEqual(panel.frame, panelFrame)
+      XCTAssertEqual(row(recentName).frame, recentFrame)
+      print("QA-DIAGONAL-LAYOUT after-scroll \(title) viewport=\(members.frame) row=\(target.frame)")
+      capture("16-sidebar-image-after-scroll")
+    }
+    let viewport = members.frame
     XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(target.frame))
     if groupOnRight {
       XCTAssertLessThan(viewport.maxX, folder.minX)
@@ -259,6 +292,7 @@ final class GroupHoverTimingQA: XCTestCase {
       XCTAssertEqual(
         XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: activated, object: nil)], timeout: 5),
         .completed, "The pointer path starts on the selected folder")
+      XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(target.frame))
       let started = move(to: end)
       XCTAssertTrue(pencil.waitForExistence(timeout: 5), app.debugDescription)
       XCTAssertTrue(heading.exists)

@@ -1,7 +1,7 @@
 name: Maccy Build 83 native regression
 on:
   push:
-    branches: [test/build83-native-regression]
+    branches: [test/build83-crossings-recheck]
 
 permissions:
   contents: read
@@ -15,21 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: first-entry
+          - suite: crossings-recheck
             tests: >-
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarOpen
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarClosed
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testFirstEntryToSingleTextFolder
-          - suite: crossings
-            tests: >-
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
               -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
               -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
-          - suite: group-content
-            tests: >-
-              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
-              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
     env:
       PRODUCT_SHA: 3323d12c943bdfc13d4d9bb501657e6c816b14f8
       HOVER_VARIANT: build83
