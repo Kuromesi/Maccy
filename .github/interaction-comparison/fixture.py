@@ -148,8 +148,8 @@ instrument(
 )
 instrument(
     "Maccy/Views/HoverSelectionModifier.swift",
-    "      if hovering && !appState.editingText && !appState.navigator.isDragAndDropInProgress {\n",
-    '        #if DEBUG\n        HoverTimingProbe.enter(id)\n        #endif\n',
+    "      guard hovering, !appState.editingText, !navigator.isDragAndDropInProgress else { return }\n",
+    '      #if DEBUG\n      HoverTimingProbe.enter(id)\n      #endif\n',
 )
 instrument(
     "Maccy/Views/ListItemView.swift",

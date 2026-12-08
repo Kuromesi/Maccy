@@ -1,22 +1,37 @@
-name: Maccy Build 84 native toolbar recheck
+name: Maccy Build 85 native mouse and groups
 on:
   push:
-    branches: [test/build84-toolbar-recheck]
+    branches: [test/build85-native-regression]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    name: Build 84 final toolbar on macOS 27
+    name: Build 85 ${{ matrix.suite }} on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: mouse
+            tests: >-
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
+          - suite: groups
+            tests: >-
+              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
+              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
     env:
-      PRODUCT_SHA: 29efd872a13599725bb31c77e58016f20f3998d2
-      HOVER_VARIANT: build84-final
+      PRODUCT_SHA: 2dac4fc9450c72bb6a749924360abd717a3ef173
+      HOVER_VARIANT: build85
+      TESTS: ${{ matrix.tests }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify the pinned Build 84 commit with native XCTest
+      - name: Verify the pinned Build 85 commit with native XCTest
         run: |
           sw_vers
           xcodebuild -version
@@ -29,7 +44,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
-            -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar test
+            $TESTS test
       - name: Export native screenshots and test diagnostics
         if: always()
         run: |
@@ -39,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-build84-final-toolbar
+          name: Maccy-build85-${{ matrix.suite }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
