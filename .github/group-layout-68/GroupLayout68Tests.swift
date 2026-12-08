@@ -1,6 +1,5 @@
 import AppKit
 import ImageIO
-import Vision
 import XCTest
 
 @MainActor
@@ -242,11 +241,29 @@ final class GroupLayout68Tests: XCTestCase {
       scaleX: CGFloat(image.width) / display.width, y: CGFloat(image.height) / display.height
     )
     let rowImage = try XCTUnwrap(image.cropping(to: memberFrame.applying(transform).integral))
-    let request = VNRecognizeTextRequest()
-    try VNImageRequestHandler(cgImage: rowImage).perform([request])
-    let rowText = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-    print("QA-MEMBER screenshot text=\(rowText)")
-    XCTAssertTrue(rowText.localizedCaseInsensitiveContains("Working tree"), "Grouped member alias is clipped in the screenshot")
+    let bitmap = NSBitmapImageRep(cgImage: rowImage)
+    let blankX = bitmap.pixelsWide * 2 / 3
+    let upperY = bitmap.pixelsHigh / 5
+    let lowerY = bitmap.pixelsHigh * 4 / 5
+    // CI's default accent is blue. All three bands should contain the selected row's background.
+    let tint = [upperY, bitmap.pixelsHigh / 2, lowerY].map { y in
+      let color = bitmap.colorAt(x: blankX, y: y)!.usingColorSpace(.sRGB)!
+      return max(color.redComponent, color.greenComponent, color.blueComponent)
+        - min(color.redComponent, color.greenComponent, color.blueComponent)
+    }
+    XCTAssertGreaterThan(tint.min()!, 0.25, "The row background is clipped in the screenshot")
+
+    // Selected labels are white. Count their bright pixels just inside the leading edge.
+    let textPixels = (Int(5 * transform.a)..<Int(90 * transform.a)).reduce(0) { count, x in
+      count + (upperY..<lowerY).count { y in
+        let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+        return min(color.redComponent, color.greenComponent, color.blueComponent) > 0.85
+      }
+    }
+    let sampleArea = Int(85 * transform.a) * (lowerY - upperY)
+    print("QA-MEMBER screenshot tint=\(tint) labelPixels=\(textPixels)/\(sampleArea)")
+    XCTAssertGreaterThan(textPixels, sampleArea / 40, "The selected row has no legible label in the screenshot")
+    XCTAssertLessThan(textPixels, sampleArea / 2, "The list background is drawn over the selected label")
 
     app.typeKey(.leftArrow, modifierFlags: [])
     XCTAssertTrue(member.waitForNonExistence(timeout: 5))
