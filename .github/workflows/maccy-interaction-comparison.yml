@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: b4e4b58737282be2878fe465856217d6720b804c
+      PRODUCT_SHA: 60688567a847619e2c1feee6c25f6b7256b94690
     steps:
       - uses: actions/checkout@v4
       - name: Exercise native folder controls with synthetic data

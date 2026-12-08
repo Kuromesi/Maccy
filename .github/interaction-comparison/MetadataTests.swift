@@ -253,6 +253,9 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertEqual(recent.frame, recentFrame)
     XCTAssertEqual(pin.frame, pinFrame)
     XCTAssertEqual(member.frame, memberFrame)
+    let move = item("history-item-move-group")
+    XCTAssertTrue(move.exists)
+    XCTAssertLessThanOrEqual(move.frame.maxY, members.frame.minY)
     assertCompactCopyCountVisible(in: panelFrame)
     capture("15-light-narrow-long-folder-member")
   }
@@ -405,6 +408,8 @@ final class GroupPreviewMetadataQA: XCTestCase {
       .matching(NSPredicate(format: "label BEGINSWITH %@", latest)).firstMatch
     XCTAssertTrue(moved.waitForExistence(timeout: 5), app.debugDescription)
     XCTAssertEqual(board.string(forType: .string), sentinel)
+    XCTAssertTrue(moved.isSelected)
+    capture("26-moved-item-and-preview")
     hover(moved)
     XCTAssertTrue(move.waitForExistence(timeout: 5), app.debugDescription)
     clickCenter(move)
