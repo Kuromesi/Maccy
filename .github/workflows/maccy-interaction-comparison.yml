@@ -8,12 +8,12 @@ permissions:
 
 jobs:
   hover:
-    name: Build 77 native hover timing
+    name: Build 78 native hover timing
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 056218ad3878151d8b4f7e4e6529c283f09eccf0
-      HOVER_VARIANT: build77
+      PRODUCT_SHA: 992d26d9d769a9f3f49e4571b49078f75e692a60
+      HOVER_VARIANT: build78
     steps:
       - uses: actions/checkout@v4
       - name: Measure native mouse events and verify sidebar interactions
@@ -29,7 +29,8 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
-            -only-testing:MaccyUITests/GroupHoverTimingQA test
+            -only-testing:MaccyUITests/GroupHoverTimingQA \
+            -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members test
       - name: Export native screenshots and test diagnostics
         if: always()
         run: |
@@ -39,6 +40,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-hover-build77
+          name: Maccy-hover-build78
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

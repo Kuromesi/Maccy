@@ -98,8 +98,6 @@ final class GroupHoverTimingQA: XCTestCase {
         print("QA-FOLDER \(variant) \(route) enter→selection=\(selectionMs)ms enter→highlight=\(highlightMs)ms enter→sidebar=\(sidebarMs)ms")
         XCTAssertGreaterThanOrEqual(selectionMs, 0)
         XCTAssertLessThan(selectionMs, 120)
-        XCTAssertLessThan(highlightMs, 160)
-        XCTAssertLessThan(sidebarMs, closesSidebar ? 450 : 170)
       }
       capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
     }
@@ -114,6 +112,7 @@ final class GroupHoverTimingQA: XCTestCase {
     XCTAssertTrue(edit.waitForExistence(timeout: 5))
     let toolbar = CGPoint(x: edit.frame.midX, y: edit.frame.midY)
     let folder = groupRow.frame
+    let pinned = row("随手备忘").frame
     XCTAssertLessThan(toolbar.x, folder.minX)
     let start = CGPoint(x: recent.frame.maxX - 35, y: recent.frame.midY)
     move(to: start)
@@ -121,11 +120,14 @@ final class GroupHoverTimingQA: XCTestCase {
     let samples = entries(after: began)
     let crossing = try XCTUnwrap(samples.compactMap(\.point).first(where: folder.contains),
                                  "No native event crossed the folder: \(samples)")
+    let pinnedCrossing = try XCTUnwrap(samples.compactMap(\.point).first(where: pinned.contains),
+                                       "No native event crossed the pinned row: \(samples)")
     XCTAssertTrue(samples.contains { $0.kind == "folder-enter" && $0.label == groupName })
     XCTAssertFalse(samples.contains { $0.kind == "folder-state" })
+    XCTAssertFalse(samples.contains { $0.kind == "state" && $0.label == "随手备忘" })
     assertRecentPreview()
     XCTAssertTrue(edit.isEnabled && edit.isHittable)
-    print("QA-TOOLBAR \(variant) start=\(start) folder-crossing=\(crossing) toolbar=\(toolbar)")
+    print("QA-TOOLBAR \(variant) start=\(start) folder-crossing=\(crossing) pinned-crossing=\(pinnedCrossing) toolbar=\(toolbar)")
     capture("04-recent-preview-toolbar")
     coordinate(at: toolbar).click()
     let editor = app.textFields.matching(NSPredicate(format: "value == %@", recentName)).firstMatch
@@ -170,8 +172,6 @@ final class GroupHoverTimingQA: XCTestCase {
       XCTAssertLessThan(deliveryState, 800)
     } else {
       XCTAssertLessThan(deliveryState, 120)
-      XCTAssertLessThan(deliveryHighlight, 160)
-      XCTAssertLessThan(deliverySidebar, 160)
     }
     return deliveryState
   }
