@@ -14,6 +14,17 @@ struct PreviewItemView: View {
       Divider()
         .padding(.bottom)
 
+      PreviewItemMetadataView(item: item)
+    }
+    .controlSize(.small)
+  }
+}
+
+struct PreviewItemMetadataView: View {
+  var item: HistoryItemDecorator
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
       if let application = item.application {
         HStack(spacing: 3) {
           Text("Application", tableName: "PreviewItemView")
@@ -57,6 +68,8 @@ struct PreviewItemView: View {
       }
     }
     .controlSize(.small)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("history-item-metadata")
   }
 }
 

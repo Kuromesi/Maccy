@@ -49,21 +49,22 @@ private struct GroupPreviewView: View {
       let spacing: CGFloat = 6
       let rowHeight = Popup.itemHeight
       let available = geometry.size.height
-      let previewHeight = min(available / 3, max(0, available - 2 * (rowHeight + spacing)))
-      let headerLimit = max(rowHeight, min(available / 3, available - previewHeight - rowHeight - 2 * spacing))
+      // Reserve room for clipboard metadata while keeping at least one member row in view.
+      let detailHeight = min(max(available / 3, 4 * rowHeight), max(0, available - 2 * (rowHeight + spacing)))
+      let headerLimit = max(rowHeight, min(available / 3, available - detailHeight - rowHeight - 2 * spacing))
 
       VStack(alignment: .leading, spacing: spacing) {
         header(maximumTitleHeight: headerLimit)
         memberList
         if !members.isEmpty {
-          VStack(alignment: .leading, spacing: spacing) {
-            if let selectedMember, needsOriginal(selectedMember) {
-              Divider()
-              memberPreview(selectedMember)
+          VStack(alignment: .leading, spacing: 0) {
+            if let selectedMember {
+              memberDetails(selectedMember, height: detailHeight)
+                .id(selectedMember.id)
             }
           }
-          // Reserve this space so showing a preview never moves the hovered member.
-          .frame(height: previewHeight, alignment: .topLeading)
+          // Keep the member list in place as selection changes the details.
+          .frame(height: detailHeight, alignment: .topLeading)
         }
       }
     }
@@ -139,6 +140,23 @@ private struct GroupPreviewView: View {
     let original = item.previewText.string
     return item.item.alias != nil || item.hasImage || item.hasFileURLs || truncatedTitle == item.id
       || original != item.title || original.contains(where: \.isNewline)
+  }
+
+  private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat) -> some View {
+    let showsOriginal = needsOriginal(item)
+    return VStack(alignment: .leading, spacing: 6) {
+      Divider()
+      if showsOriginal {
+        memberPreview(item)
+      }
+
+      ScrollView {
+        PreviewItemMetadataView(item: item)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(height: showsOriginal ? height / 2 : nil)
+    }
   }
 
   private func memberPreview(_ item: HistoryItemDecorator) -> some View {
