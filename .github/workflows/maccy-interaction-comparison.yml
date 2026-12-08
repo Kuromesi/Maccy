@@ -15,17 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: mouse
+          - suite: recent-to-folder
             fixture: fixture.py
-            tests: -only-testing:MaccyUITests/GroupHoverTimingQA
-          - suite: content
-            fixture: fixture.py
-            tests: -only-testing:MaccyUITests/GroupSidebarQA
-          - suite: details
-            fixture: metadata-fixture.py
             tests: >-
-              -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset
-              -only-testing:MaccyUITests/GroupPreviewMetadataQA/testGroupedImageUsesSameMetadataAndShowsOriginal
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarOpen
+              -only-testing:MaccyUITests/GroupHoverTimingQA/testRecentToFolderWithSidebarClosed
     env:
       PRODUCT_SHA: 19205c2999ffadf1039f9e036abbc0f92a25e9bb
       HOVER_VARIANT: build82

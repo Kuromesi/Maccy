@@ -181,6 +181,20 @@ instrument(
     '      #if DEBUG\n      HoverTimingProbe.record("folder-enter", group.name)\n      #endif\n',
 )
 
+group_menu = Path("Maccy/Views/HistoryGroupMenu.swift")
+source = group_menu.read_text()
+anchor = "    .onHover { if !$0 { hoverPending = false } }\n"
+assert source.count(anchor) == 1
+group_menu.write_text(source.replace(
+    anchor,
+    '    .onHover {\n'
+    '      #if DEBUG\n'
+    '      HoverTimingProbe.record("folder-hover-edge", "\\(group.name)=\\($0)")\n'
+    '      #endif\n'
+    '      if !$0 { hoverPending = false }\n'
+    '    }\n',
+))
+
 clipboard = Path("Maccy/Clipboard.swift")
 source = clipboard.read_text()
 assert source.count("private let pasteboard = NSPasteboard.general") == 1

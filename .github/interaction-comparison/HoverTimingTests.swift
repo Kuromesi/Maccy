@@ -70,30 +70,37 @@ final class GroupHoverTimingQA: XCTestCase {
     clickPencil(of: row("npm run dev"), expectedTitle: "npm run dev")
   }
 
-  func testRecentToFolderWithSidebarOpenAndClosed() throws {
+  func testRecentToFolderWithSidebarOpen() throws {
+    try verifyRecentToFolder(closesSidebar: false)
+  }
+
+  func testRecentToFolderWithSidebarClosed() throws {
+    try verifyRecentToFolder(closesSidebar: true)
+  }
+
+  private func verifyRecentToFolder(closesSidebar: Bool) throws {
     launch()
     let recent = row(recentName)
-    for closesSidebar in [false, true] {
-      let route = closesSidebar ? "sidebar-closed" : "sidebar-open"
-      for _ in 0..<2 {
-        hover(recent)
-        assertRecentPreview()
-        if closesSidebar {
-          app.typeKey(" ", modifierFlags: [.control])
-          XCTAssertTrue(app.staticTexts[recentName].waitForNonExistence(timeout: 5), app.debugDescription)
-          let panel = app.dialogs.firstMatch
-          let finished = NSPredicate { _, _ in abs(panel.frame.width - 420) <= 1 }
-          XCTAssertEqual(
-            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: nil)], timeout: 6),
-            .completed, "The standalone panel must finish closing before the measured move")
-        }
-        let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
-        let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
-        XCTAssertTrue(groupRow.frame.contains(target))
-        try measureFolderPresentation(at: target, route: route)
+    let route = closesSidebar ? "sidebar-closed" : "sidebar-open"
+    let panel = app.dialogs.firstMatch
+    for _ in 0..<2 {
+      hover(recent)
+      assertRecentPreview()
+      if closesSidebar {
+        app.typeKey(" ", modifierFlags: [.control])
+        XCTAssertTrue(app.staticTexts[recentName].waitForNonExistence(timeout: 5), app.debugDescription)
+        let finished = NSPredicate { _, _ in abs(panel.frame.width - 420) <= 1 }
+        XCTAssertEqual(
+          XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: nil)], timeout: 6),
+          .completed, "The standalone panel must finish closing before the measured move")
       }
-      capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
+      let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
+      let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
+      XCTAssertTrue(groupRow.frame.contains(target))
+      print("QA-FOLDER-ROUTE \(route) current=\(CGEvent(source: nil)?.location as Any) origin=\(origin) target=\(target) recent=\(recent.frame) folder=\(groupRow.frame) panel=\(panel.frame)")
+      try measureFolderPresentation(at: target, route: route)
     }
+    capture(closesSidebar ? "06-folder-from-closed-sidebar" : "05-folder-from-open-sidebar")
   }
 
   func testFirstEntryToSingleTextFolder() throws {
@@ -112,8 +119,17 @@ final class GroupHoverTimingQA: XCTestCase {
 
   private func measureFolderPresentation(at target: CGPoint, route: String) throws {
     let began = move(to: target)
-    XCTAssertTrue(heading.waitForExistence(timeout: 6), app.debugDescription)
-    let samples = entries(after: began).filter { $0.label == groupName }
+    let opened = heading.waitForExistence(timeout: 6)
+    let events = entries(after: began)
+    print("QA-FOLDER-DELIVERY \(route) opened=\(opened) current=\(CGEvent(source: nil)?.location as Any) \(events.map { "\($0.kind):\($0.label)" })")
+    if !opened {
+      capture("14-missed-folder-first-move")
+      let second = move(to: CGPoint(x: target.x + 4, y: target.y))
+      let openedOnSecondMove = heading.waitForExistence(timeout: 5)
+      print("QA-FOLDER-NEXT-MOVE \(route) opened=\(openedOnSecondMove) \(entries(after: second).map { "\($0.kind):\($0.label)" })")
+    }
+    XCTAssertTrue(opened, "The first movement must open the folder")
+    let samples = events.filter { $0.label == groupName }
     let entered = try XCTUnwrap(samples.first { $0.kind == "folder-enter" }, "\(samples)")
     let state = try XCTUnwrap(samples.first { $0.kind == "folder-state" }, "\(samples)")
     let highlight = try XCTUnwrap(samples.first { $0.kind == "folder-highlight" }, "\(samples)")
