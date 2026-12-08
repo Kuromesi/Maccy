@@ -504,6 +504,49 @@ final class GroupPreviewMetadataQA: XCTestCase {
       .withOffset(CGVector(dx: control.midX - panel.frame.minX, dy: control.midY - panel.frame.minY)).click()
   }
 
+  func testClearRecentKeepsGroupsAndPinsUntilClearAll() async throws {
+    launchLight(narrow: true)
+    let name = "常用命令 · 部署发布与回滚检查 · 跨项目维护手册 · 构建流程和线上巡检说明"
+    let panel = app.dialogs.matching(identifier: "com.kuromesi.MaccyPersonal").firstMatch
+    let pin = row("固定备忘")
+    let recent = row(latest)
+    let confirm = app.buttons["confirmation-confirm"].firstMatch
+    XCTAssertTrue(pin.waitForExistence(timeout: 6))
+    XCTAssertTrue(recent.exists)
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    let appURL = try XCTUnwrap(running.bundleURL)
+
+    app.buttons["清除"].firstMatch.click()
+    XCTAssertTrue(confirm.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+      format: "label CONTAINS %@ OR value CONTAINS %@", "确定清除最近复制", "确定清除最近复制"
+    )).firstMatch.exists, app.debugDescription)
+    confirm.click()
+    XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
+    XCTAssertTrue(pin.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertFalse(recent.exists)
+    showGroup(named: name)
+    XCTAssertTrue(row(short).waitForExistence(timeout: 5), app.debugDescription)
+    capture("01-recent-clear-keeps-groups-and-pins")
+
+    app.typeKey(.delete, modifierFlags: [.command, .option, .shift])
+    XCTAssertTrue(confirm.waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+      format: "label CONTAINS %@ OR value CONTAINS %@", "包括固定项和组内条目", "包括固定项和组内条目"
+    )).firstMatch.exists, app.debugDescription)
+    confirm.click()
+    XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+    _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
+    XCTAssertTrue(folder(name).waitForExistence(timeout: 6), app.debugDescription)
+    XCTAssertFalse(pin.exists)
+    showGroup(named: name)
+    XCTAssertTrue(sidebar.staticTexts["空分组"].waitForExistence(timeout: 5), app.debugDescription)
+    capture("02-clear-all-keeps-folder-names")
+  }
+
   private func assertCompactCopyCountVisible(in panel: CGRect) {
     let count = metadataCount("7").frame
     let viewport = app.scrollViews.containing(.any, identifier: "history-item-metadata").firstMatch

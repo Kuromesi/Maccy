@@ -1,21 +1,21 @@
-name: Maccy Build 86 native folder management
+name: Maccy Build 87 clear history scope
 on:
   push:
-    branches: [test/group-management-86]
+    branches: [test/preserve-grouped-history-87]
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    name: Native group interaction on macOS 27
+    name: Clear history on macOS 27
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 40dfb62a9ada0955c36f8e038550798de1d16ee4
+      PRODUCT_SHA: c3fedbccf63e1c806f44123d6e7e85269a27fec0
     steps:
       - uses: actions/checkout@v4
-      - name: Exercise native folder controls with synthetic data
+      - name: Exercise both clear commands with synthetic data
         run: |
           sw_vers
           xcodebuild -version
@@ -28,13 +28,7 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testPointerPathIntoSelectedMembersDetails \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testNarrowLightSidebarWithLongFolderAndBottomPin \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCreateEmptyGroupThenRenameThroughFolderMenu \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testCompactGroupedMetadataMatchesOrdinaryBottomInset \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testMoveKeepsClipboardAndPreview \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testDissolveKeepsClipboardAndOriginal \
-            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testSmallestHeaderKeepsSearchUsable test
+            -only-testing:MaccyUITests/GroupPreviewMetadataQA/testClearRecentKeepsGroupsAndPinsUntilClearAll test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -44,6 +38,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-Build86-group-management
+          name: Maccy-Build87-clear-history
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error
