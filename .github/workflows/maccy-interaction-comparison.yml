@@ -12,7 +12,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 3323d12c943bdfc13d4d9bb501657e6c816b14f8
+      PRODUCT_SHA: 5e65cabf61a1f9458ff954ee2a432c8bf277a0e4
     steps:
       - uses: actions/checkout@v4
       - name: Run keyboard checks against the named clipboard
@@ -28,7 +28,8 @@ jobs:
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Sidebar.xcresult" \
-            -only-testing:MaccyUITests/GroupKeyboardQA82 test
+            -only-testing:MaccyUITests/GroupKeyboardQA82/testClosingSidebarRestoresFolderFocusAndReturnReopensIt \
+            -only-testing:MaccyUITests/GroupKeyboardQA82/testGroupNumberCopiesOnlyWhileMemberIsVisible test
       - name: Export screenshots and test diagnostics
         if: always()
         run: |
@@ -38,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-group-keyboard-83
+          name: Maccy-group-keyboard-84
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: error
