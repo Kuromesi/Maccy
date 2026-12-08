@@ -7,18 +7,17 @@ struct HistoryGroupRow: View {
   let count: Int
 
   var body: some View {
-    let expanded = appState.history.expandedGroup == group
+    let browsing = !appState.history.isFiltered && appState.preview.state.isOpen && appState.history.expandedGroup == group
     let selected = appState.navigator.selectedGroup == group
     Button {
       hoverPending = false
-      appState.navigator.selectGroup(group)
-      appState.history.expand(expanded ? nil : group)
+      showMembers()
     } label: {
       HStack(spacing: 6) {
-        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+        Image(systemName: appState.preview.placement == .left ? "chevron.left" : "chevron.right")
           .font(.caption2.weight(.semibold)).frame(width: 10)
           .opacity(count == 0 ? 0 : 1)
-        Image(systemName: expanded ? "folder.fill" : "folder")
+        Image(systemName: browsing ? "folder.fill" : "folder")
         Text(verbatim: group.name).lineLimit(1)
         Spacer()
         Text(count.formatted()).font(.caption).monospacedDigit()
@@ -29,10 +28,10 @@ struct HistoryGroupRow: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(selected ? Color.white : .primary)
-    .background(selected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
+    .background(selected ? Color.accentColor.opacity(0.8) : (browsing ? Color.secondary.opacity(0.15) : .white.opacity(0.001)),
                 in: .rect(cornerRadius: Popup.cornerRadius))
     .accessibilityLabel(Text(verbatim: group.name))
-    .accessibilityValue(count == 0 ? Text("group_empty") : (expanded ? Text("group_expanded") : Text("group_collapsed")))
+    .accessibilityValue(count == 0 ? Text("group_empty") : (browsing ? Text("group_expanded") : Text("group_collapsed")))
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("history-group-row")
     .disabled(appState.editingText)
@@ -41,7 +40,7 @@ struct HistoryGroupRow: View {
       guard !appState.editingText, !appState.navigator.isDragAndDropInProgress,
             !appState.navigator.isMultiSelectInProgress else { return }
       appState.navigator.isKeyboardNavigating = false
-      hoverPending = appState.navigator.selectedGroup != group || (count > 0 && appState.history.expandedGroup != group)
+      hoverPending = appState.navigator.selectedGroup != group || !appState.preview.state.isOpen
     }
     .onHover { if !$0 { hoverPending = false } }
     .onChange(of: appState.navigator.isKeyboardNavigating) {
@@ -54,9 +53,13 @@ struct HistoryGroupRow: View {
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
       // Crossing a folder on the way to the preview toolbar should keep the item's actions in place.
-      appState.navigator.selectGroup(group)
-      if count > 0 { appState.history.expand(group) }
+      showMembers()
     }
+  }
+
+  private func showMembers() {
+    appState.navigator.selectGroup(group)
+    if !appState.preview.state.isOpen { appState.preview.togglePreview() }
   }
 }
 

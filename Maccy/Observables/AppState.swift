@@ -62,7 +62,8 @@ class AppState: Sendable {
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
     if let group = navigator.selectedGroup {
-      history.expand(history.expandedGroup == group ? nil : group)
+      history.expand(group)
+      if !preview.state.isOpen { preview.togglePreview() }
     } else if !navigator.selection.isEmpty {
       if navigator.isMultiSelectInProgress {
         navigator.isManualMultiSelect = false
@@ -111,7 +112,13 @@ class AppState: Sendable {
   @MainActor
   func deleteSelection() {
     guard let leadItem = navigator.leadHistoryItem else { return }
-    let nextRow = history.navigationRows.nearest(to: .item(leadItem)) { $0.entry?.isSelected != true }
+    let nextRow: HistoryRow?
+    if let group = navigator.selectedMemberGroup {
+      nextRow = navigator.nearestVisible(to: leadItem) { !$0.isSelected }.map(HistoryRow.item)
+        ?? history.navigationRows.first(where: { $0.id == group.rowID })
+    } else {
+      nextRow = history.navigationRows.nearest(to: .item(leadItem)) { $0.entry?.isSelected != true }
+    }
 
     withTransaction(Transaction()) {
       navigator.selection.forEach { _, item in

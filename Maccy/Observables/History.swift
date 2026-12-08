@@ -503,9 +503,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
 
+  func members(of group: HistoryGroup) -> [HistoryItemDecorator] {
+    items.filter { $0.item.group == group }
+  }
+
   func expand(_ group: HistoryGroup?) {
     guard expandedGroup != group else { return }
-    if let group, !items.contains(where: { $0.item.group == group }) { return }
     expandedGroup = group
     updateUnpinnedShortcuts()
   }
@@ -672,9 +675,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         let members = sections[group.name] ?? []
         folders.append(.group(group, count: members.count))
         if group == expandedGroup {
-          if members.isEmpty { expandedGroup = nil }
           visibleMembers = members
-          folders.append(contentsOf: members.map(HistoryRow.item))
         }
       }
     }

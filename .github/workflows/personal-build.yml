@@ -23,7 +23,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/build" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/MaccyTests.xcresult" \
             -only-testing:MaccyTests \
-            -only-testing:MaccyUITests/MaccyUITests/testInlineGroupAndRename test
+            -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test
       - name: Save failed test diagnostics
         if: failure() && steps.tests.outcome == 'failure'
         run: ditto -c -k --keepParent "$RUNNER_TEMP/MaccyTests.xcresult" "$RUNNER_TEMP/MaccyTests.zip"

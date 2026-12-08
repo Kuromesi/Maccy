@@ -40,8 +40,8 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [second, first])
     }
 
-    @Test("Expanded folders contain grouped pins and history exactly once; collapsed items have no number")
-    func inlineGroups() async throws {
+    @Test("Folder members stay in the sidebar and recent shortcuts keep their order")
+    func sidebarGroups() async throws {
       defer {
         history.searchQuery = ""
         history.expand(nil)
@@ -55,7 +55,8 @@ extension SharedStateTests {
 
       let commands = try #require(status.item.group)
       #expect(history.visiblePins.isEmpty)
-      #expect(history.scrollRows.compactMap(\.entry) == [status, diff, outside])
+      #expect(history.scrollRows.compactMap(\.entry) == [outside])
+      #expect(history.members(of: commands) == [status, diff])
       #expect(history.scrollRows.contains(.group(commands, count: 2)))
       #expect(history.navigationRows.first == .group(commands, count: 2))
       #expect(outside.shortcuts.first?.key == KeyShortcut.create(character: "1").first?.key)
@@ -66,9 +67,6 @@ extension SharedStateTests {
       navigator.selectGroup(commands)
       #expect(navigator.hasPreview)
       #expect(navigator.leadHistoryItem == nil)
-      let summary = HistoryGroupSummary(group: commands, items: history.items)
-      #expect(summary.textCount == 2 && summary.fileCount == 0 && summary.imageCount == 0)
-      #expect(summary.lastCopiedAt == max(status.item.lastCopiedAt, diff.item.lastCopiedAt))
       history.toggleGroupSection()
       #expect(Defaults[.groupSectionCollapsed])
       #expect(history.scrollRows == [.item(outside)])
@@ -147,16 +145,24 @@ extension SharedStateTests {
       try assertStorageCounts(items: 3, contents: 3)
     }
 
-    @Test("Popup hotkey cycles past folder headings and clip selection exits a folder")
+    @Test("Popup cycling skips folders and the sidebar supports keyboard navigation on either side")
     func folderNavigationPreservesCopyActions() throws {
       let showFooter = Defaults[.showFooter]
+      let preview = AppState.shared.preview
+      let previewState = preview.state
+      let previewPlacement = preview.placement
       Defaults[.showFooter] = false
       defer {
         Defaults[.showFooter] = showFooter
+        preview.cancelAutoOpen()
+        preview.state = previewState
+        preview.placement = previewPlacement
         history.expand(nil)
       }
       let saved = history.add(historyItem("Saved command"))
       try history.move(saved, toGroupNamed: "Shortcut commands")
+      let second = history.add(historyItem("Another command"))
+      try history.move(second, toGroupNamed: "Shortcut commands")
       let recent = history.add(historyItem("Latest copy"))
       let folder = try #require(saved.item.group)
       history.expand(nil)
@@ -179,6 +185,30 @@ extension SharedStateTests {
       navigator.addToSelection(item: saved)
       #expect(navigator.leadHistoryItem == saved)
       #expect(navigator.selectedGroup == nil)
+
+      let members = history.members(of: folder)
+      #expect(members.count == 2)
+      preview.state = .open
+      for side in [SlideoutPlacement.left, .right] {
+        let opposite: SlideoutPlacement = side == .left ? .right : .left
+        preview.placement = side
+        navigator.selectGroup(folder)
+        #expect(!navigator.moveHorizontally(toward: opposite))
+        #expect(navigator.moveHorizontally(toward: side))
+        #expect(navigator.leadHistoryItem == members.first)
+        #expect(navigator.scrollTarget == nil)
+        navigator.highlightNext()
+        #expect(navigator.leadHistoryItem == members.last)
+        navigator.highlightNext()
+        #expect(navigator.leadHistoryItem == members.last)
+        navigator.highlightPrevious()
+        #expect(navigator.leadHistoryItem == members.first)
+        #expect(navigator.moveHorizontally(toward: opposite))
+        #expect(navigator.selectedGroup == folder)
+        #expect(history.expandedGroup == folder)
+      }
+      navigator.select(item: recent)
+      #expect(history.expandedGroup == nil)
     }
 
     @Test("Adding persisted duplicate")

@@ -28,7 +28,8 @@ struct KeyHandlingView<Content: View>: View {
           }
         }
 
-        switch KeyChord(NSApp.currentEvent) {
+        let chord = KeyChord(NSApp.currentEvent)
+        switch chord {
         case .clearHistory:
           if let item = appState.footer.items.first(where: { $0.title == "clear" }),
              item.confirmation != nil,
@@ -152,17 +153,10 @@ struct KeyHandlingView<Content: View>: View {
         case .selectCurrentItem:
           appState.select(flags: .currentModifierFlags)
           return .handled
-        case .expandGroup:
-          guard let group = appState.navigator.selectedGroup else { return .ignored }
-          appState.history.expand(group)
-          return .handled
-        case .collapseGroup:
-          guard !appState.history.isFiltered, let group = appState.history.expandedGroup,
-                appState.navigator.selectedGroup == group || appState.navigator.leadHistoryItem?.item.group == group
-          else { return .ignored }
-          appState.history.expand(nil)
-          appState.navigator.select(id: group.rowID)
-          return .handled
+        case .moveLeft, .moveRight:
+          guard NSApp.characterPickerWindow == nil else { return .ignored }
+          let direction: SlideoutPlacement = chord == .moveLeft ? .left : .right
+          return appState.navigator.moveHorizontally(toward: direction) ? .handled : .ignored
         case .renameItem:
           guard let item = appState.navigator.leadHistoryItem, item.item.group != nil else { return .ignored }
           appState.startRenaming(item)

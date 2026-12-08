@@ -3,68 +3,11 @@ import KeyboardShortcuts
 import SwiftUI
 
 struct PreviewItemView: View {
-  private static let largeTextThreshold = 1_000
-
   var item: HistoryItemDecorator
-
-  @ViewBuilder
-  func previewImage(content: () -> some View) -> some View {
-    content()
-      .aspectRatio(contentMode: .fit)
-      .clipShape(.rect(cornerRadius: 5))
-  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if item.hasImage {
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          return await item.asyncGetPreviewImage()
-        } content: { image in
-          if let image = image {
-            previewImage {
-              Image(nsImage: image)
-                .resizable()
-            }
-          } else {
-            previewImage {
-              ZStack {
-                Color.gray.opacity(0.3)
-                  .frame(
-                    idealWidth: HistoryItemDecorator.previewImageSize.width,
-                    idealHeight: HistoryItemDecorator.previewImageSize.height
-                  )
-                Image(systemName: "photo.badge.exclamationmark")
-                  .symbolRenderingMode(.multicolor)
-                  .frame(alignment: .center)
-              }
-            }
-          }
-        } placeholder: {
-          previewImage {
-            ZStack {
-              Color.gray.opacity(0.3)
-                .frame(
-                  idealWidth: HistoryItemDecorator.previewImageSize.width,
-                  idealHeight: HistoryItemDecorator.previewImageSize.height
-                )
-              ProgressView()
-                .frame(alignment: .center)
-            }
-          }
-        }
-      } else {
-        if item.previewText.byteCount >= Self.largeTextThreshold {
-          LargeTextView(text: item.previewText.string)
-            .id("textpreview-\(item.id)")
-        } else {
-          ScrollView {
-            Text(item.previewText.string)
-              .font(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .frame(maxWidth: .infinity)
-        }
-      }
+      PreviewItemContentView(item: item)
 
       Spacer(minLength: 0)
 
@@ -114,5 +57,70 @@ struct PreviewItemView: View {
       }
     }
     .controlSize(.small)
+  }
+}
+
+struct PreviewItemContentView: View {
+  private static let largeTextThreshold = 1_000
+
+  var item: HistoryItemDecorator
+
+  @ViewBuilder
+  private func previewImage(content: () -> some View) -> some View {
+    content()
+      .aspectRatio(contentMode: .fit)
+      .clipShape(.rect(cornerRadius: 5))
+  }
+
+  var body: some View {
+      if item.hasImage {
+        AsyncView<NSImage?, _, _>(id: item.id) {
+          return await item.asyncGetPreviewImage()
+        } content: { image in
+          if let image = image {
+            previewImage {
+              Image(nsImage: image)
+                .resizable()
+            }
+          } else {
+            previewImage {
+              ZStack {
+                Color.gray.opacity(0.3)
+                  .frame(
+                    idealWidth: HistoryItemDecorator.previewImageSize.width,
+                    idealHeight: HistoryItemDecorator.previewImageSize.height
+                  )
+                Image(systemName: "photo.badge.exclamationmark")
+                  .symbolRenderingMode(.multicolor)
+                  .frame(alignment: .center)
+              }
+            }
+          }
+        } placeholder: {
+          previewImage {
+            ZStack {
+              Color.gray.opacity(0.3)
+                .frame(
+                  idealWidth: HistoryItemDecorator.previewImageSize.width,
+                  idealHeight: HistoryItemDecorator.previewImageSize.height
+                )
+              ProgressView()
+                .frame(alignment: .center)
+            }
+          }
+        }
+      } else {
+        if item.previewText.byteCount >= Self.largeTextThreshold {
+          LargeTextView(text: item.previewText.string)
+            .id("textpreview-\(item.id)")
+        } else {
+          ScrollView {
+            Text(item.previewText.string)
+              .font(.body)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .frame(maxWidth: .infinity)
+        }
+      }
   }
 }

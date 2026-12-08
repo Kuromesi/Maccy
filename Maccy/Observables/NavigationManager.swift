@@ -19,7 +19,15 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   var scrollTarget: UUID?
-  var items: [HistoryItemDecorator] { history.navigationRows.compactMap(\.entry) }
+  var items: [HistoryItemDecorator] {
+    if let group = selectedMemberGroup { return history.members(of: group) }
+    return history.navigationRows.compactMap(\.entry)
+  }
+  var selectedMemberGroup: HistoryGroup? {
+    guard !history.isFiltered, !history.groupSectionCollapsed,
+          let group = leadHistoryItem?.item.group, group == history.expandedGroup else { return nil }
+    return group
+  }
   private(set) var selectedGroup: HistoryGroup?
   var hasPreview: Bool { selectedGroup != nil || leadHistoryItem != nil || pasteStackSelected }
   var leadSelection: UUID? {
@@ -91,15 +99,17 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     }
   }
 
-  var isFirstItemHighlighted: Bool { history.navigationRows.first?.id == leadSelection }
-
-  private func scroll(to id: UUID?, item: HistoryItemDecorator? = nil) {
-    scrollTarget = id
+  var isFirstItemHighlighted: Bool {
+    let first = selectedMemberGroup == nil ? history.navigationRows.first?.id : firstVisibleItem?.id
+    return first == leadSelection
   }
 
   func select(id: UUID) {
     if let row = history.navigationRows.first(where: { $0.id == id }) {
       select(row: row)
+    } else if !history.isFiltered, !history.groupSectionCollapsed, let group = history.expandedGroup,
+              let member = history.members(of: group).first(where: { $0.id == id }) {
+      select(item: member)
     } else if let item = footer.items.first(where: { $0.id == id }) {
       select(item: nil, footerItem: item)
     } else {
@@ -110,7 +120,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   func select(item: HistoryItemDecorator? = nil, footerItem: FooterItem? = nil) {
     withTransaction(Transaction()) {
       selectWithoutScrolling(item: item, footerItem: footerItem)
-      scroll(to: item?.id, item: item)
+      scrollTarget = selectedMemberGroup == nil ? item?.id : nil
     }
   }
 
@@ -136,7 +146,8 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
       selectedGroup = nil
       selection = newSelectionState
       leadHistoryItem = newLeadItem
-      scrollTarget = leadSelection
+      showGroup(newLeadItem?.item.group)
+      scrollTarget = selectedMemberGroup == nil ? leadSelection : nil
     }
   }
 
@@ -166,7 +177,8 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     withTransaction(Transaction()) {
       selection = newSelectionState
       leadHistoryItem = toItem
-      scrollTarget = leadSelection
+      showGroup(toItem.item.group)
+      scrollTarget = selectedMemberGroup == nil ? leadSelection : nil
     }
   }
 
@@ -189,9 +201,10 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
 
   func selectWithoutScrolling(
     item: HistoryItemDecorator? = nil,
-    footerItem: FooterItem? = nil
+    footerItem: FooterItem? = nil,
+    group: HistoryGroup? = nil
   ) {
-    selectedGroup = nil
+    selectedGroup = group
     if let item = item {
       selectInHistory(item)
     } else if let footerItem = footerItem {
@@ -201,14 +214,21 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
       selection = .init()
       footer.selectedItem = nil
     }
+    showGroup(group ?? item?.item.group)
+  }
+
+  private func showGroup(_ group: HistoryGroup?) {
+    history.expand(history.isFiltered || history.groupSectionCollapsed ? nil : group)
   }
 
   func selectGroup(_ group: HistoryGroup) {
     hoverSelectionWhileKeyboardNavigating = nil
-    guard selectedGroup != group else { return }
+    guard selectedGroup != group else {
+      showGroup(group)
+      return
+    }
     isManualMultiSelect = false
-    selectWithoutScrolling()
-    selectedGroup = group
+    selectWithoutScrolling(group: group)
     announceForAccessibility { group.name }
     AppState.shared.preview.resetAutoOpenSuppression()
     AppState.shared.preview.startAutoOpen()
@@ -266,7 +286,11 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   func highlightFirst() {
-    selectRowFromKeyboard(history.navigationRows.first)
+    if selectedMemberGroup == nil {
+      selectRowFromKeyboard(history.navigationRows.first)
+    } else if let first = firstVisibleItem {
+      selectFromKeyboardNavigation(item: first)
+    }
   }
 
   private func selectRowFromKeyboard(_ row: HistoryRow?) {
@@ -276,6 +300,10 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   func highlightPrevious() {
+    if selectedMemberGroup != nil, let item = leadHistoryItem {
+      if let previous = visibleItem(before: item) { selectFromKeyboardNavigation(item: previous) }
+      return
+    }
     guard let lead = leadSelection else { return }
 
     let rows = history.navigationRows
@@ -297,11 +325,15 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   func highlightNext(allowCycle: Bool = false) {
+    if !allowCycle, selectedMemberGroup != nil, let item = leadHistoryItem {
+      if let next = visibleItem(after: item) { selectFromKeyboardNavigation(item: next) }
+      return
+    }
     guard let lead = leadSelection else { return }
 
     let visibleRows = history.navigationRows
     let rows = allowCycle ? visibleRows.filter { $0.entry != nil } : visibleRows
-    if allowCycle && selectedGroup != nil {
+    if allowCycle && (selectedGroup != nil || selectedMemberGroup != nil) {
       if let first = rows.first { selectRowFromKeyboard(first) }
       return
     }
@@ -332,6 +364,10 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
   }
 
   func highlightLast() {
+    if selectedMemberGroup != nil {
+      if let last = lastVisibleItem { selectFromKeyboardNavigation(item: last) }
+      return
+    }
     guard let lead = leadSelection else { return }
 
     let rows = history.navigationRows
@@ -347,6 +383,33 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     } else {
       selectFromKeyboardNavigation(footerItem: footer.firstVisibleItem)
     }
+  }
+
+  func moveHorizontally(toward direction: SlideoutPlacement) -> Bool {
+    let preview = AppState.shared.preview
+    if let group = selectedMemberGroup {
+      guard direction != preview.placement else { return false }
+      isKeyboardNavigating = true
+      select(id: group.rowID)
+      return true
+    }
+    guard !history.isFiltered, let group = selectedGroup else { return false }
+
+    var placement = preview.placement
+    if !preview.state.isOpen, let window = preview.nswindow {
+      placement = preview.computePlacement(
+        contentX: preview.closedOriginX(for: window.frame),
+        expandedWidth: preview.contentWidth + preview.slideoutWidth,
+        in: window.screen?.visibleFrame
+      )
+    }
+    guard direction == placement else { return false }
+
+    if !preview.state.isOpen { preview.togglePreview() }
+    if let first = history.members(of: group).first(where: \.isVisible) {
+      selectFromKeyboardNavigation(item: first)
+    }
+    return true
   }
 
   func extendHighlightToNext() {

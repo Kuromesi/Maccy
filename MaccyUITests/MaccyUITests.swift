@@ -128,7 +128,7 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
-  func testInlineGroupAndRename() async throws {
+  func testSidebarGroupAndRename() async throws {
     continueAfterFailure = false
     let runningApp = try XCTUnwrap(NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.kuromesi.MaccyPersonal"
@@ -149,12 +149,12 @@ class MaccyUITests: XCTestCase {
 
     let folder = app.buttons.matching(identifier: "history-group-row").firstMatch
     assertExists(folder)
-    assertExists(entry)
-    folder.click()
-    assertNotExists(entry)
     hover(items[copy1])
+    let recentFrame = items[copy1].frame
     hover(folder)
     assertExists(entry)
+    XCTAssertTrue(entry.frame.maxX <= folder.frame.minX || entry.frame.minX >= folder.frame.maxX)
+    XCTAssertEqual(items[copy1].frame.minY, recentFrame.minY, accuracy: 1)
     hover(entry)
     app.buttons["history-item-rename"].click()
     let title = app.textFields["history-item-title"]
@@ -172,11 +172,11 @@ class MaccyUITests: XCTestCase {
     title.typeText("Discard me")
     title.typeKey(.escape, modifierFlags: [])
     assertExists(renamed)
-    app.typeKey(.leftArrow, modifierFlags: [])
-    assertNotExists(renamed)
-    app.typeKey(.rightArrow, modifierFlags: [])
+    let sidebarOnLeft = renamed.frame.midX < folder.frame.midX
+    app.typeKey(sidebarOnLeft ? .rightArrow : .leftArrow, modifierFlags: [])
     assertExists(renamed)
-    app.typeKey(.leftArrow, modifierFlags: [])
+    app.typeKey(sidebarOnLeft ? .leftArrow : .rightArrow, modifierFlags: [])
+    assertExists(renamed)
 
     search(String(copy2.prefix(8)))
     assertExists(renamed)
