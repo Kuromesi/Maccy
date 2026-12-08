@@ -31,7 +31,8 @@ final class GroupHoverTimingQA: XCTestCase {
 
     for _ in 0..<3 {
       enterGroup()
-      let straight = CGPoint(x: folder.frame.midX, y: recent.frame.midY)
+      let folderPointer = folder.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
+      let straight = CGPoint(x: folderPointer.x, y: recent.frame.midY)
       downSamples.append(try measure(straight, route: "down-from-folder"))
       assertRecentPreview()
 
