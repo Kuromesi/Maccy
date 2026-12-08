@@ -133,6 +133,7 @@ final class GroupPreviewMetadataQA: XCTestCase {
     let pointer = members.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
     pointer.hover()
     let last = row("归档记录 01")
+    XCTAssertFalse(last.exists && members.frame.insetBy(dx: -1, dy: -1).contains(last.frame))
     for _ in 0..<4 {
       if last.exists && members.frame.insetBy(dx: -1, dy: -1).contains(last.frame) { break }
       pointer.scroll(byDeltaX: 0, deltaY: -700)

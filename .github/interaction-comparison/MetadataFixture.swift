@@ -62,12 +62,14 @@ extension AppDelegate {
         try add("npm run dev", stamp: withSource, group: group)
         try add("git status --short --branch", stamp: withoutSource, group: group, alias: "检查发布分支")
         if compact {
-          let archiveStamp = MetadataStamp(
-            first: dates.date(from: "2020-04-02T12:00:00Z")!,
-            last: dates.date(from: "2021-05-03T13:00:00Z")!, count: 3, source: nil
-          )
+          let firstArchived = dates.date(from: "2020-04-02T12:00:00Z")!
+          let lastArchived = dates.date(from: "2021-05-03T13:00:00Z")!
           for index in 1...18 {
             let number = String(format: "%02d", index)
+            let archiveStamp = MetadataStamp(
+              first: firstArchived, last: lastArchived.addingTimeInterval(TimeInterval(index * 60)),
+              count: 3, source: nil
+            )
             try add("归档记录 \(number)", stamp: archiveStamp, group: group)
           }
           for index in 1...12 { try add("普通复制 \(index)") }
