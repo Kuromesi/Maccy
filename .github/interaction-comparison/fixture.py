@@ -10,10 +10,10 @@ delegate.write_text(
     source.replace(
         anchor,
         "      ContentView()\n    }\n"
-        "    #if DEBUG\n    openMetadataFixture()\n    #endif\n"
+        "    #if DEBUG\n    openKeyboardFixture()\n    #endif\n"
         "  }\n\n  func applicationShouldHandleReopen"
     )
-    + "\n" + (fixture / "MetadataFixture.swift").read_text()
+    + "\n" + (fixture / "KeyboardFixture.swift").read_text()
 )
 
 clipboard = Path("Maccy/Clipboard.swift")
@@ -21,11 +21,11 @@ source = clipboard.read_text()
 anchor = "private let pasteboard = NSPasteboard.general"
 assert source.count(anchor) == 1
 clipboard.write_text(source.replace(
-    anchor, 'private let pasteboard = NSPasteboard(name: .init("org.maccy.GroupPreviewMetadataQA"))'
+    anchor, 'private let pasteboard = NSPasteboard(name: .init("org.maccy.GroupKeyboardQA82"))'
 ))
 
 tests = Path("MaccyUITests/MaccyUITests.swift")
-tests.write_text((fixture / "MetadataTests.swift").read_text())
+tests.write_text((fixture / "KeyboardTests.swift").read_text())
 plan = Path("Maccy.xctestplan")
 settings = json.loads(plan.read_text())
 settings["defaultOptions"].pop("testRepetitionMode", None)
