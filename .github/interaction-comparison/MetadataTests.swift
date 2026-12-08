@@ -92,6 +92,9 @@ final class GroupPreviewMetadataQA: XCTestCase {
     hover(member)
     XCTAssertTrue(originalPane.waitForExistence(timeout: 6), app.debugDescription)
     XCTAssertEqual(readMetadata(count: "4", source: "Finder"), ordinary)
+    let members = app.scrollViews["history-group-members"]
+    print("QA-IMAGE-ROW frame=\(member.frame) viewport=\(members.frame)")
+    XCTAssertTrue(members.frame.insetBy(dx: -1, dy: -1).contains(member.frame))
     let screenshot = originalPane.screenshot().pngRepresentation
     let pixels = try paintedImagePixels(screenshot)
     let thumbnailPixels = try paintedImagePixels(member.screenshot().pngRepresentation)
@@ -250,6 +253,7 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertEqual(recent.frame, recentFrame)
     XCTAssertEqual(pin.frame, pinFrame)
     XCTAssertEqual(member.frame, memberFrame)
+    assertCompactCopyCountVisible(in: panelFrame)
     capture("15-light-narrow-long-folder-member")
   }
 
@@ -320,7 +324,18 @@ final class GroupPreviewMetadataQA: XCTestCase {
     XCTAssertTrue(fields.contains("Last copy time:"), fields.description)
     XCTAssertTrue(fields.contains { $0.contains("2024") && $0.contains("9:05") && $0.contains("AM") }, fields.description)
     XCTAssertTrue(fields.contains { $0.contains("2026") && $0.contains("2:20") && $0.contains("PM") }, fields.description)
+    assertCompactCopyCountVisible(in: app.dialogs.firstMatch.frame)
     capture("20-light-narrow-time-in-english")
+  }
+
+  private func assertCompactCopyCountVisible(in panel: CGRect) {
+    let count = metadataCount("7").frame
+    let viewport = app.scrollViews.containing(.any, identifier: "history-item-metadata").firstMatch
+    print("QA-COUNT-VISIBLE count=\(count) panel=\(panel) scroll=\(viewport.exists)")
+    XCTAssertLessThanOrEqual(count.maxY, panel.maxY - 14)
+    if viewport.exists {
+      XCTAssertTrue(viewport.frame.insetBy(dx: -1, dy: -1).contains(count))
+    }
   }
 
   private func launchLight(narrow: Bool, language: String = "zh-Hans") {
