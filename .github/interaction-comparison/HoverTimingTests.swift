@@ -78,11 +78,16 @@ final class GroupHoverTimingQA: XCTestCase {
       for _ in 0..<2 {
         hover(recent)
         assertRecentPreview()
-        let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
         if closesSidebar {
           app.typeKey(" ", modifierFlags: [.control])
           XCTAssertTrue(app.staticTexts[recentName].waitForNonExistence(timeout: 5), app.debugDescription)
+          let panel = app.dialogs.firstMatch
+          let finished = NSPredicate { _, _ in abs(panel.frame.width - 420) <= 1 }
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: nil)], timeout: 6),
+            .completed, "The standalone panel must finish closing before the measured move")
         }
+        let origin = recent.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).screenPoint
         let target = CGPoint(x: origin.x, y: groupRow.frame.midY)
         XCTAssertTrue(groupRow.frame.contains(target))
         let began = move(to: target)

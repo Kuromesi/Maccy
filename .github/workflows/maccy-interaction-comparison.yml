@@ -8,12 +8,12 @@ permissions:
 
 jobs:
   hover:
-    name: Build 78 native hover timing
+    name: Build 80 native hover timing
     runs-on: xcode-27
     timeout-minutes: 20
     env:
-      PRODUCT_SHA: 992d26d9d769a9f3f49e4571b49078f75e692a60
-      HOVER_VARIANT: build78
+      PRODUCT_SHA: 49d1fb1093785ba62de713f5139b445d3d370e22
+      HOVER_VARIANT: build80
     steps:
       - uses: actions/checkout@v4
       - name: Measure native mouse events and verify sidebar interactions
@@ -40,6 +40,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-hover-build78
+          name: Maccy-hover-build80
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
