@@ -144,18 +144,26 @@ private struct GroupPreviewView: View {
 
   private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat) -> some View {
     let showsOriginal = needsOriginal(item)
+    let metadata = VStack(alignment: .leading, spacing: 0) {
+      if !showsOriginal {
+        Divider().padding(.bottom)
+      }
+      PreviewItemMetadataView(item: item)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+
     return VStack(alignment: .leading, spacing: 6) {
-      Divider()
       if showsOriginal {
+        Divider()
         memberPreview(item)
       }
 
-      ScrollView {
-        PreviewItemMetadataView(item: item)
-          .frame(maxWidth: .infinity, alignment: .leading)
+      ViewThatFits(in: .vertical) {
+        metadata.fixedSize(horizontal: false, vertical: true)
+        ScrollView { metadata }
+          .scrollBounceBehavior(.basedOnSize)
       }
-      .scrollBounceBehavior(.basedOnSize)
-      .frame(height: showsOriginal ? height / 2 : nil)
+      .frame(maxWidth: .infinity, maxHeight: showsOriginal ? height / 2 : .infinity, alignment: .bottomLeading)
     }
   }
 
