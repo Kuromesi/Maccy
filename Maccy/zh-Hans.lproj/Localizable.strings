@@ -27,7 +27,7 @@
 "group_name_exists" = "已有同名分组。";
 "group_return_to_main" = "移回主列表";
 "group_save" = "保存";
-"clear_tooltip" = "清除未置顶的项目。\n按住 ⇧ 以全部清除。";
+"clear_recent_tooltip" = "清除最近复制，保留固定项和组内条目。\n按住 ⇧ 以全部清除。";
 "clear_all_tooltip" = "清除全部项目。";
 "about_tooltip" = "查看更多应用信息。";
 "quit_tooltip" = "退出应用。";
@@ -36,7 +36,8 @@
 "about" = "关于";
 "quit" = "退出";
 "preferences" = "偏好设置…";
-"clear_alert_message" = "确定要清除历史记录吗？";
+"clear_recent_alert_message" = "确定清除最近复制吗？固定项和组内条目会保留。";
+"clear_all_alert_message" = "确定清除所有剪贴板条目，包括固定项和组内条目吗？";
 "clear_alert_comment" = "无法撤消此操作。";
 "clear_alert_cancel" = "取消";
 "clear_alert_confirm" = "清除";

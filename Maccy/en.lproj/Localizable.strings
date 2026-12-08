@@ -27,7 +27,7 @@
 "group_name_exists" = "A group with this name already exists.";
 "group_return_to_main" = "Move Back to Main List";
 "group_save" = "Save";
-"clear_tooltip" = "Clear unpinned items.\nSelect with ⇧ to clear all.";
+"clear_recent_tooltip" = "Clear recent history and keep pinned and grouped items.\nHold ⇧ to clear all.";
 "clear_all_tooltip" = "Clear all items.";
 "about_tooltip" = "Read more about the application.";
 "quit_tooltip" = "Quit application.";
@@ -36,7 +36,8 @@
 "about" = "About";
 "quit" = "Quit";
 "preferences" = "Preferences…";
-"clear_alert_message" = "Are you sure you want to clear the history?";
+"clear_recent_alert_message" = "Clear recent clipboard history? Pinned and grouped items will be kept.";
+"clear_all_alert_message" = "Clear all clipboard entries, including pinned and grouped items?";
 "clear_alert_comment" = "You can't undo this action.";
 "clear_alert_cancel" = "Cancel";
 "clear_alert_confirm" = "Clear";

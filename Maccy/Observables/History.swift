@@ -243,30 +243,37 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     logger.info("\(msg) Before: \(dataCounts())")
-    try? block()
+    try block()
     logger.info("\(msg) After: \(dataCounts())")
   }
 
   @MainActor
   func clear() {
-    withLogging("Clearing history") {
-      allUnpinnedItems.forEach(cleanup)
-      allUnpinnedItems.removeAll()
-      filteredUnpinnedItems.removeAll()
-      sessionLog.removeValues { $0.pin == nil }
+    let context = Storage.shared.context
+    do {
+      try withLogging("Clearing recent history") {
+        let groupedItems = allUnpinnedItems.filter { $0.item.group != nil }
+        let filteredGroupedItems = filteredUnpinnedItems.filter { $0.item.group != nil }
+        let retainedSession = sessionLog.filter { _, item in item.pin != nil || item.group != nil }
+        allUnpinnedItems.lazy.filter { $0.item.group == nil }.forEach(cleanup)
 
-      try? Storage.shared.context.transaction {
-        try? Storage.shared.context.delete(
-          model: HistoryItem.self,
-          where: #Predicate { $0.pin == nil }
-        )
-        try? Storage.shared.context.delete(
-          model: HistoryItemContent.self,
-          where: #Predicate { $0.item?.pin == nil }
-        )
+        try context.transaction {
+          try context.delete(
+            model: HistoryItemContent.self,
+            where: #Predicate { $0.item == nil }
+          )
+          let recent = FetchDescriptor<HistoryItem>(predicate: #Predicate { $0.pin == nil && $0.group == nil })
+          try context.fetch(recent).forEach(deleteFromStorage)
+        }
+
+        allUnpinnedItems = groupedItems
+        filteredUnpinnedItems = filteredGroupedItems
+        sessionLog = retainedSession
       }
-      Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+    } catch {
+      context.rollback()
+      logger.error("Failed to clear recent history: \(String(reflecting: error))")
+      return
     }
 
     Clipboard.shared.clear()

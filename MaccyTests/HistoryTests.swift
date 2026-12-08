@@ -496,11 +496,18 @@ extension SharedStateTests {
       #expect(history.items[0].text == "bar")
     }
 
-    @Test("Clearing unpinned")
-    func clearingUnpinned() throws {
-      let pinned = history.add(historyItem("foo"))
+    @Test("Clearing recent history keeps pinned and grouped entries")
+    func clearingRecentKeepsGroupsAndPins() async throws {
+      let pinned = history.add(historyItem("Pinned reference"))
       history.togglePin(pinned)
-      history.add(historyItem("bar"))
+      let grouped = history.add(historyItem("Saved command"))
+      try history.move(grouped, toGroupNamed: "Saved commands")
+      try history.rename(grouped, to: "Command alias")
+      let group = try #require(grouped.item.group)
+      let pinnedMember = history.add(historyItem("Pinned command"))
+      history.togglePin(pinnedMember)
+      try history.move(pinnedMember, toGroupNamed: group.name)
+      history.add(historyItem("Recent entry"))
       let orphan = HistoryItemContent(
         type: NSPasteboard.PasteboardType.string.rawValue,
         value: "orphan".data(using: .utf8)
@@ -510,15 +517,29 @@ extension SharedStateTests {
 
       history.clear()
 
-      #expect(history.items.toArray() == [pinned])
-      try assertStorageCounts(items: 1, contents: 1)
+      #expect(history.visiblePins == [pinned])
+      #expect(history.scrollRows.compactMap(\.entry).isEmpty)
+      #expect(Set(history.members(of: group)) == [grouped, pinnedMember])
+      try assertStorageCounts(items: 3, contents: 3)
+
+      let reloaded = History()
+      try await reloaded.load()
+      #expect(reloaded.visiblePins.map(\.title) == ["Pinned reference"])
+      let saved = try #require(reloaded.unpinnedItems.first)
+      #expect(saved.item.group?.name == "Saved commands")
+      #expect(saved.title == "Command alias")
+      #expect(saved.text == "Saved command")
+      #expect(reloaded.pinnedItems.contains { $0.item.group?.name == "Saved commands" })
+      try history.dissolveGroup(group)
     }
 
     @Test("Clearing all")
     func clearingAll() throws {
-      history.add(historyItem("foo"))
-      let pinned = history.add(historyItem("bar"))
+      let grouped = history.add(historyItem("Saved"))
+      let pinned = history.add(historyItem("Pinned"))
       history.togglePin(pinned)
+      try history.move(grouped, toGroupNamed: "Clear all fixture")
+      let group = try #require(grouped.item.group)
       Storage.shared.context.insert(HistoryItemContent(
         type: NSPasteboard.PasteboardType.string.rawValue,
         value: "orphan".data(using: .utf8)
@@ -529,6 +550,8 @@ extension SharedStateTests {
 
       #expect(history.items.toArray() == [])
       try assertStorageCounts(items: 0, contents: 0)
+      #expect(history.scrollRows.contains(.group(group, count: 0)))
+      try history.dissolveGroup(group)
     }
 
     @Test("Max size")

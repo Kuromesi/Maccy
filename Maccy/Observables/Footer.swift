@@ -29,9 +29,9 @@ class Footer: ItemsContainer {
       FooterItem(
         title: "clear",
         shortcuts: [KeyShortcut(key: .delete, modifierFlags: [.command, .option])],
-        help: "clear_tooltip",
+        help: "clear_recent_tooltip",
         confirmation: .init(
-          message: "clear_alert_message",
+          message: "clear_recent_alert_message",
           comment: "clear_alert_comment",
           confirm: "clear_alert_confirm",
           cancel: "clear_alert_cancel"
@@ -47,7 +47,7 @@ class Footer: ItemsContainer {
         shortcuts: [KeyShortcut(key: .delete, modifierFlags: [.command, .option, .shift])],
         help: "clear_all_tooltip",
         confirmation: .init(
-          message: "clear_alert_message",
+          message: "clear_all_alert_message",
           comment: "clear_alert_comment",
           confirm: "clear_alert_confirm",
           cancel: "clear_alert_cancel"
