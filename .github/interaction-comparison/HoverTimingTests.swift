@@ -54,6 +54,56 @@ final class GroupHoverTimingQA: XCTestCase {
     capture("01-recent-preview-after-one-move")
   }
 
+  func testMemberHoverLatencyAndPathToDetails() throws {
+    launch()
+    enterGroup()
+    let upperName = "查看最新提交 4"
+    let lowerName = "查看最新提交 3"
+    let upper = row(upperName)
+    let lower = row(lowerName)
+    hover(upper)
+    XCTAssertTrue(upper.isSelected)
+    let members = app.scrollViews["history-group-members"].frame
+    let upperFrame = upper.frame
+    let lowerFrame = lower.frame
+    XCTAssertTrue(members.contains(upperFrame) && members.contains(lowerFrame))
+    XCTAssertGreaterThan(lowerFrame.midY, upperFrame.midY)
+    let x = upperFrame.midX
+    let upperPoint = CGPoint(x: x, y: upperFrame.midY)
+    let lowerPoint = CGPoint(x: x, y: lowerFrame.midY)
+    var down: [Double] = []
+    var up: [Double] = []
+
+    for _ in 0..<3 {
+      down.append(try measure(lowerPoint, target: lowerFrame, route: "member-down", title: lowerName))
+      XCTAssertTrue(lower.isSelected)
+      up.append(try measure(upperPoint, target: upperFrame, route: "member-up", title: upperName))
+      XCTAssertTrue(upper.isSelected)
+    }
+
+    XCTAssertTrue(originalPane.staticTexts["git log --oneline -4"].waitForExistence(timeout: 5))
+    let pointInDetails = CGPoint(x: x, y: originalPane.frame.midY)
+    XCTAssertTrue(originalPane.frame.contains(pointInDetails))
+    XCTAssertGreaterThan(pointInDetails.y, lowerFrame.maxY)
+    let pathBegan = move(to: pointInDetails)
+    let switched = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !upper.isSelected }, object: nil)
+    switched.isInverted = true
+    XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 0.4), .completed)
+    XCTAssertFalse(entries(after: pathBegan).contains { $0.kind == "state" && $0.label != upperName })
+    print("QA-MEMBER-PATH \(variant) kept \(upperName) while moving to details")
+    capture("08-members-to-details")
+
+    let fromDetails = try measure(lowerPoint, target: lowerFrame, route: "member-from-details", title: lowerName)
+    XCTAssertTrue(lower.isSelected)
+    print("QA-MEMBER-LATENCY \(variant) down=\(down) up=\(up) from-details=\(fromDetails)")
+    if variant == "build87" {
+      XCTAssertTrue((down + up + [fromDetails]).allSatisfy { $0 >= 130 })
+    } else {
+      XCTAssertTrue(down.allSatisfy { $0 >= 40 && $0 < 130 })
+      XCTAssertTrue((up + [fromDetails]).allSatisfy { $0 < 80 })
+    }
+  }
+
   func testDiagonalToImageInLeftSidebarAndRename() throws {
     launch()
     try diagonalEntry(to: "颜色样张", groupOnRight: true)
@@ -200,7 +250,10 @@ final class GroupHoverTimingQA: XCTestCase {
     XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
   }
 
-  private func measure(_ destination: CGPoint, target: CGRect, route: String) throws -> Double {
+  private func measure(
+    _ destination: CGPoint, target: CGRect, route: String, title: String? = nil
+  ) throws -> Double {
+    let rowTitle = title ?? recentName
     let started = move(to: destination)
     let deadline = DispatchTime.now().uptimeNanoseconds + 1_500_000_000
     var entry: Entry?
@@ -210,10 +263,10 @@ final class GroupHoverTimingQA: XCTestCase {
 
     while DispatchTime.now().uptimeNanoseconds < deadline {
       let samples = entries(after: started)
-      entry = samples.first { $0.kind == "enter" }
-      state = samples.first { $0.kind == "state" && $0.label == recentName }
-      highlight = samples.first { $0.kind == "highlight" && $0.label.hasPrefix(recentName) }
-      sidebar = samples.first { $0.kind == "sidebar" && $0.label == recentName }
+      entry = samples.first { $0.kind == "enter" && $0.label == rowTitle }
+      state = samples.first { $0.kind == "state" && $0.label == rowTitle }
+      highlight = samples.first { $0.kind == "highlight" && $0.label.hasPrefix(rowTitle) }
+      sidebar = samples.first { $0.kind == "sidebar" && $0.label == rowTitle }
       if entry != nil && state != nil && highlight != nil && sidebar != nil { break }
       Thread.sleep(forTimeInterval: 0.004)
     }
@@ -231,11 +284,13 @@ final class GroupHoverTimingQA: XCTestCase {
     print("QA-HOVER \(variant) \(route) native-events-in-row=\(count) enter→selection=\(deliveryState)ms enter→highlight=\(deliveryHighlight)ms enter→sidebar=\(deliverySidebar)ms")
 
     XCTAssertGreaterThanOrEqual(deliveryState, 0)
-    if variant == "baseline" {
-      XCTAssertGreaterThan(deliveryState, 240)
-      XCTAssertLessThan(deliveryState, 800)
-    } else {
-      XCTAssertLessThan(deliveryState, 120)
+    if title == nil {
+      if variant == "baseline" {
+        XCTAssertGreaterThan(deliveryState, 240)
+        XCTAssertLessThan(deliveryState, 800)
+      } else {
+        XCTAssertLessThan(deliveryState, 120)
+      }
     }
     return deliveryState
   }

@@ -1,59 +1,57 @@
-name: Maccy Build 85 native mouse and groups
+name: Maccy member hover timing on macOS
 on:
   push:
-    branches: [test/build85-native-regression]
+    branches: [test/directional-member-hover-88]
 
 permissions:
   contents: read
 
 jobs:
   native:
-    name: Build 85 ${{ matrix.suite }} on macOS 27
+    name: Measure member hover on ${{ matrix.variant }}
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: mouse
-            tests: >-
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalAcrossFolderKeepsOrdinaryPreviewToolbar
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToImageInLeftSidebarAndRename
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testDiagonalToTextInRightSidebarAndRename
-              -only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember
-          - suite: groups
-            tests: >-
-              -only-testing:MaccyUITests/GroupSidebarQA/testNarrowScreenWith24FoldersAnd40Members
-              -only-testing:MaccyUITests/GroupSidebarQA/testRenameAndCopyFromTheSidebar
+          - variant: build87
+            sha: 2a41ab1ec296d0fb433fcd9fa32c06464f1a617c
+          - variant: build88
+            sha: 489a27ffd22ee2d40f28a45cb018ddd2d2645f9d
     env:
-      PRODUCT_SHA: 2dac4fc9450c72bb6a749924360abd717a3ef173
-      HOVER_VARIANT: build85
-      TESTS: ${{ matrix.tests }}
+      PRODUCT_SHA: ${{ matrix.sha }}
+      HOVER_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify the pinned Build 85 commit with native XCTest
+      - name: Time native mouse delivery, highlight, and preview
+        shell: bash
         run: |
+          set -euo pipefail
           sw_vers
           xcodebuild -version
           cp -R .github/interaction-comparison "$RUNNER_TEMP/fixture"
           git fetch --depth=1 origin "$PRODUCT_SHA"
           git switch --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
-          printf 'Product commit %s\n' "$PRODUCT_SHA"
           python3 "$RUNNER_TEMP/fixture/fixture.py"
+          tests=(-only-testing:MaccyUITests/GroupHoverTimingQA/testMemberHoverLatencyAndPathToDetails)
+          if [[ "$HOVER_VARIANT" == "build88" ]]; then
+            tests+=(-only-testing:MaccyUITests/GroupHoverTimingQA/testSingleMoveToRecentFromFolderAndMember)
+          fi
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/sidebar" -onlyUsePackageVersionsFromResolvedFile \
-            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Native.xcresult" \
-            $TESTS test
-      - name: Export native screenshots and test diagnostics
+            -derivedDataPath "$RUNNER_TEMP/hover" -onlyUsePackageVersionsFromResolvedFile \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 "${tests[@]}" test
+      - name: Export native screenshots and diagnostics
         if: always()
         run: |
-          if [ -d "$RUNNER_TEMP/Native.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Native.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          if [ -f "$RUNNER_TEMP/Hover.xcresult/Info.plist" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Hover.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-build85-${{ matrix.suite }}
+          name: Maccy-member-hover-${{ matrix.variant }}
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore

@@ -111,14 +111,14 @@ fixture = r"""
         }
         _ = add("本周发布清单")
         _ = add("待复核的设计稿")
-        let latest = add("明天的会议提纲")
+        _ = add("明天的会议提纲")
         if crowded {
           let commandGroup = state.history.groups.first { $0.name == commands }!
           let count = state.history.members(of: commandGroup).count
           precondition(state.history.groups.count == 24 && count == 40)
           print("QA-FIXTURE \(state.history.groups.count) folders; dense group has \(count) members")
         }
-        if timing { HoverTimingProbe.install(recentID: latest.id) }
+        if timing { HoverTimingProbe.install(items: Array(state.history.items)) }
         panel.open(height: height, at: position)
       }
     }
