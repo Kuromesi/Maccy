@@ -29,6 +29,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     return group
   }
   @ObservationIgnored var lastMainRowPointer: NSPoint?
+  @ObservationIgnored var lastMemberRowPointer: NSPoint?
   @ObservationIgnored var pendingMemberHover: UUID?
 
   var pointerIsHeadingToPreview: Bool {
@@ -59,6 +60,7 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     didSet {
       guard oldValue?.id != leadHistoryItem?.id else { return }
       lastMainRowPointer = nil
+      lastMemberRowPointer = nil
       pendingMemberHover = nil
 
       // Announce the visual selection change, keeping repeated navigation updates concise.

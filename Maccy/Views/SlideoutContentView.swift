@@ -107,6 +107,9 @@ private struct GroupPreviewView: View {
         }
       }
       .accessibilityIdentifier("history-group-members")
+      .onHover { hovering in
+        if !hovering { appState.navigator.lastMemberRowPointer = nil }
+      }
       .onMouseMove {
         let navigator = appState.navigator
         if let pending = navigator.hoverSelectionWhileKeyboardNavigating,

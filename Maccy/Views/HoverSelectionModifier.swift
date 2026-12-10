@@ -17,9 +17,13 @@ private struct HoverSelectionModifier: ViewModifier {
       if !isGroupSidebarMember, navigator.isKeyboardNavigating,
          navigator.lastMainRowPointer == NSEvent.mouseLocation { return }
 
-      let crossingRows = isGroupSidebarMember
-        ? navigator.selectedMemberGroup != nil && navigator.leadSelection != id
-        : !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
+      let crossingRows: Bool
+      if isGroupSidebarMember {
+        let movingDown = navigator.lastMemberRowPointer.map { NSEvent.mouseLocation.y < $0.y } ?? false
+        crossingRows = navigator.selectedMemberGroup != nil && navigator.leadSelection != id && movingDown
+      } else {
+        crossingRows = !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
+      }
       if crossingRows {
         if isGroupSidebarMember { navigator.pendingMemberHover = id }
         waitingToSelect = true
@@ -27,31 +31,44 @@ private struct HoverSelectionModifier: ViewModifier {
       }
       if !navigator.isKeyboardNavigating && !navigator.isMultiSelectInProgress {
         navigator.selectWithoutScrolling(id: id)
-        recordMainPointer()
+        recordPointer()
       } else {
         navigator.hoverSelectionWhileKeyboardNavigating = id
       }
     }
     .onContinuousHover { phase in
-      if case .active = phase { recordMainPointer() }
+      if case .active = phase { recordPointer() }
     }
     .task(id: waitingToSelect) {
       guard waitingToSelect else { return }
-      // Allow the pointer to pass through another row on its way to the preview or member details.
-      try? await Task.sleep(for: .milliseconds(isGroupSidebarMember ? 150 : 180))
       let navigator = appState.navigator
+      if isGroupSidebarMember {
+        var pointerY = NSEvent.mouseLocation.y
+        // A downward pass keeps the preview in place until the pointer settles on a row.
+        while navigator.pendingMemberHover == id && !Task.isCancelled {
+          try? await Task.sleep(for: .milliseconds(50))
+          let nextY = NSEvent.mouseLocation.y
+          if pointerY - nextY <= 1 { break }
+          pointerY = nextY
+        }
+      } else {
+        try? await Task.sleep(for: .milliseconds(180))
+      }
       guard !Task.isCancelled, waitingToSelect, !appState.editingText, !navigator.isKeyboardNavigating,
             !navigator.isMultiSelectInProgress, !navigator.isDragAndDropInProgress else { return }
       if isGroupSidebarMember, navigator.pendingMemberHover != id { return }
       waitingToSelect = false
       navigator.selectWithoutScrolling(id: id)
-      recordMainPointer()
+      recordPointer()
     }
   }
 
-  private func recordMainPointer() {
+  private func recordPointer() {
     let navigator = appState.navigator
-    if !isGroupSidebarMember, navigator.leadSelection == id {
+    guard navigator.leadSelection == id else { return }
+    if isGroupSidebarMember {
+      navigator.lastMemberRowPointer = NSEvent.mouseLocation
+    } else {
       navigator.lastMainRowPointer = NSEvent.mouseLocation
     }
   }
