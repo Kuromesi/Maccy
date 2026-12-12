@@ -171,11 +171,14 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
+    // XCUI can emit the first wheel tick while still moving across the other pane.
+    hover(folders)
     scrollIntoViewIfNeeded(last, in: folders)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
+    hover(recents)
     scrollIntoViewIfNeeded(items["Recent 1"], in: recents)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
@@ -211,6 +214,7 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(recents.waitForExistence(timeout: 5))
     app.buttons.matching(NSPredicate(format: "identifier IN %@", ["sidebar.left", "sidebar.right"])).firstMatch.click()
     XCTAssertTrue(app.descendants(matching: .any)["history-item-metadata"].firstMatch.waitForExistence(timeout: 3))
+    hover(recents)
     recents.scroll(byDeltaX: 0, deltaY: -recents.frame.height)
     try assertSelectionUnderPointer(in: recents)
     scrollIntoViewIfNeeded(items["Entry 1"], in: recents)
