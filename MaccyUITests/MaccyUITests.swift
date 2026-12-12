@@ -165,12 +165,12 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
-    folders.scroll(byDeltaX: 0, deltaY: -96)
+    scrollIntoViewIfNeeded(last, in: folders)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
-    recents.scroll(byDeltaX: 0, deltaY: -216)
+    scrollIntoViewIfNeeded(items["Recent 1"], in: recents)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
 
@@ -952,12 +952,12 @@ class MaccyUITests: XCTestCase {
     coordinate.click()
   }
 
-  private func scrollIntoViewIfNeeded(_ element: XCUIElement) {
+  private func scrollIntoViewIfNeeded(_ element: XCUIElement, in scrollView: XCUIElement? = nil) {
     guard element.exists else {
       return
     }
 
-    let container = app.scrollViews["history-scroll-view"].firstMatch
+    let container = scrollView ?? app.scrollViews["history-scroll-view"].firstMatch
     guard container.exists else {
       return
     }
