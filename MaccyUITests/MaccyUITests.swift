@@ -128,6 +128,54 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
+  func testCustomGroupIcon() async throws {
+    continueAfterFailure = false
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    let url = try XCTUnwrap(running.bundleURL)
+    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    let create = app.buttons["history-create-group"].firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 6))
+    create.click()
+    let name = app.textFields["history-group-name"].firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 3))
+    name.typeText("Commands")
+    app.buttons["history-group-icon"].firstMatch.click()
+    let mint = app.buttons["group-tint-70d092"].firstMatch
+    XCTAssertTrue(mint.waitForExistence(timeout: 3), app.debugDescription)
+    mint.click()
+    XCTAssertTrue(mint.isSelected)
+    app.typeKey(.escape, modifierFlags: [])
+    app.buttons["history-group-save"].firstMatch.click()
+    let folder = app.buttons["history-group-row"].firstMatch
+    XCTAssertTrue(folder.waitForExistence(timeout: 4))
+    folder.rightClick()
+    app.menuItems["Change Icon…"].firstMatch.click()
+    XCTAssertTrue(mint.waitForExistence(timeout: 3))
+    XCTAssertTrue(mint.isSelected)
+    app.descendants(matching: .any)["Symbol"].firstMatch.click()
+    app.buttons["group-icon-terminal.fill"].firstMatch.click()
+    XCTAssertTrue(mint.isSelected)
+    app.descendants(matching: .any)["Emoji"].firstMatch.click()
+    let bulb = app.buttons["group-emoji-💡"].firstMatch
+    bulb.click()
+    XCTAssertTrue(bulb.isSelected)
+    app.typeKey(.escape, modifierFlags: [])
+    hover(folder)
+    app.menuButtons["history-group-actions"].firstMatch.click()
+    app.menuItems["Change Icon…"].firstMatch.click()
+    XCTAssertTrue(bulb.waitForExistence(timeout: 3))
+    XCTAssertTrue(bulb.isSelected)
+    let reset = app.buttons["group-icon-reset"].firstMatch
+    reset.click()
+    XCTAssertTrue(mint.waitForExistence(timeout: 3))
+    XCTAssertFalse(mint.isSelected)
+    XCTAssertFalse(reset.isEnabled)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(folder.exists)
+  }
+
   func testSidebarGroupAndRename() async throws {
     continueAfterFailure = false
     let runningApp = try XCTUnwrap(NSRunningApplication.runningApplications(

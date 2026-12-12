@@ -150,7 +150,7 @@ private struct GroupPreviewView: View {
 
   private var groupTitle: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: "folder")
+      GroupIconView(icon: group.icon)
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
       Text(verbatim: group.name)

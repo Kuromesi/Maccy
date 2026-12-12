@@ -1,15 +1,17 @@
+import SwiftData
 import SwiftUI
 
 struct HistoryGroupRow: View {
   @Environment(AppState.self) private var appState
   @State private var hovered = false
+  @State private var changingIcon = false
   let group: HistoryGroup
   let count: Int
 
   var body: some View {
     let browsing = !appState.history.isFiltered && appState.preview.state.isOpen && appState.history.expandedGroup == group
     let selected = appState.navigator.selectedGroup == group
-    let showsActions = selected || browsing || hovered
+    let showsActions = selected || browsing || hovered || changingIcon
     HStack(spacing: 0) {
       Button {
         appState.navigator.selectGroup(group)
@@ -17,7 +19,7 @@ struct HistoryGroupRow: View {
         if !appState.preview.state.isOpen { appState.preview.togglePreview() }
       } label: {
         HStack(spacing: 6) {
-          Image(systemName: browsing ? "folder.fill" : "folder")
+          GroupIconView(icon: group.icon, browsing: browsing, selected: selected)
           Text(verbatim: group.name).lineLimit(1).truncationMode(.middle)
           Spacer()
           Text(count.formatted())
@@ -36,7 +38,7 @@ struct HistoryGroupRow: View {
       .accessibilityIdentifier("history-group-row")
 
       Menu {
-        HistoryGroupActions(group: group)
+        HistoryGroupActions(group: group, changingIcon: $changingIcon)
       } label: {
         Image(systemName: "ellipsis")
       }
@@ -56,18 +58,29 @@ struct HistoryGroupRow: View {
                 in: .rect(cornerRadius: Popup.cornerRadius))
     .contentShape(Rectangle())
     .contextMenu {
-      HistoryGroupActions(group: group)
+      HistoryGroupActions(group: group, changingIcon: $changingIcon)
     }
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
     .onHover { hovered = $0 }
     .hoverSelectionId(group.rowID, folder: group)
+    .popover(isPresented: $changingIcon, arrowEdge: .leading) {
+      GroupIconPicker(name: group.name, icon: Binding(get: { group.icon }, set: { value in
+        do {
+          try Storage.shared.context.transaction { group.icon = value }
+        } catch {
+          NSApp.presentError(error)
+        }
+      }))
+      .onDisappear { appState.isEditingItem = false }
+    }
   }
 }
 
 private struct HistoryGroupActions: View {
   @Environment(AppState.self) private var appState
   let group: HistoryGroup
+  @Binding var changingIcon: Bool
 
   var body: some View {
     Button("group_new_menu", systemImage: "folder.badge.plus") {
@@ -75,6 +88,11 @@ private struct HistoryGroupActions: View {
     }
     Button("group_rename_folder", systemImage: "pencil") {
       appState.editGroup(.rename(group))
+    }
+    Button("group_icon_change", systemImage: "paintpalette") {
+      appState.isEditingItem = true
+      appState.preview.cancelAutoOpen()
+      changingIcon = true
     }
     Divider()
     Button(role: .destructive) {
@@ -115,7 +133,13 @@ struct MoveToHistoryGroupMenu: View {
       Button {
         move(to: group.name)
       } label: {
-        Label(group.name, systemImage: current ? "checkmark" : "folder")
+        if current {
+          Label(group.name, systemImage: "checkmark")
+        } else if let glyph = group.icon.glyph, group.icon.isEmoji {
+          Text(verbatim: "\(glyph)  \(group.name)")
+        } else {
+          Label(group.name, systemImage: group.icon.glyph ?? (group.icon.tint == nil ? "folder" : "folder.fill"))
+        }
       }
       .disabled(current)
     }
@@ -168,6 +192,8 @@ struct HistoryGroupEditView: View {
   @Environment(AppState.self) private var appState
   @Environment(\.dismiss) private var dismiss
   @State private var name: String
+  @State private var icon: GroupIcon
+  @State private var choosingIcon = false
   @FocusState private var isNameFocused: Bool
   let action: HistoryGroupEdit.Action
   let onCreated: (HistoryGroup, HistoryItemDecorator?) -> Void
@@ -176,6 +202,7 @@ struct HistoryGroupEditView: View {
     self.action = action
     self.onCreated = onCreated
     _name = State(initialValue: action.renameTarget?.name ?? "")
+    _icon = State(initialValue: action.renameTarget?.icon ?? GroupIcon())
   }
 
   private var groupName: String {
@@ -202,9 +229,20 @@ struct HistoryGroupEditView: View {
         }
         let title: LocalizedStringKey = action.renameTarget == nil ? "group_new_title" : "group_rename_title"
         Text(title).font(.headline)
-        TextField("group_name", text: $name)
-          .focused($isNameFocused)
-          .accessibilityIdentifier("history-group-name")
+        HStack {
+          Button { choosingIcon = true } label: {
+            GroupIconView(icon: icon)
+          }
+          .help(Text("group_icon_change"))
+          .accessibilityLabel(Text("group_icon"))
+          .accessibilityIdentifier("history-group-icon")
+          .popover(isPresented: $choosingIcon, arrowEdge: .bottom) {
+            GroupIconPicker(name: groupName.isEmpty ? String(localized: "group_icon") : groupName, icon: $icon)
+          }
+          TextField("group_name", text: $name)
+            .focused($isNameFocused)
+            .accessibilityIdentifier("history-group-name")
+        }
         if duplicateName {
           Text("group_name_exists").foregroundStyle(.red)
         }
@@ -233,13 +271,13 @@ struct HistoryGroupEditView: View {
       switch action {
       case .create(let item):
         if let item {
-          try appState.history.move(item, toGroupNamed: groupName)
+          try appState.history.move(item, toGroupNamed: groupName, newGroupIcon: icon)
           if let group = item.item.group { onCreated(group, item) }
         } else {
-          onCreated(try appState.history.createGroup(named: groupName), nil)
+          onCreated(try appState.history.createGroup(named: groupName, icon: icon), nil)
         }
       case .rename(let group):
-        try appState.history.renameGroup(group, to: groupName)
+        try appState.history.renameGroup(group, to: groupName, icon: icon)
       case .dissolve(let group):
         try appState.history.dissolveGroup(group)
       }

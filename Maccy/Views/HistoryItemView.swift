@@ -119,7 +119,9 @@ struct HistoryItemView: View {
         }
         if !isGroupSidebarMember, let context = item.searchContext {
           HStack(spacing: 3) {
-            if context.isGroup { Image(systemName: "folder") }
+            if context.isGroup, let group = item.item.group {
+              GroupIconView(icon: group.icon, selected: item.isSelected)
+            }
             Text(context.text)
               .truncationMode(.tail)
               .accessibilityIdentifier("history-search-context")

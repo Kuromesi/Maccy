@@ -492,11 +492,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func createGroup(named name: String) throws -> HistoryGroup {
+  func createGroup(named name: String, icon: GroupIcon = .init()) throws -> HistoryGroup {
     guard !groups.contains(where: { $0.name == name }) else { throw HistoryGroupNameError.duplicate }
 
     let context = Storage.shared.context
-    let group = HistoryGroup(name: name)
+    let group = HistoryGroup(name: name, icon: icon)
     try context.transaction { context.insert(group) }
     registerGroup(group)
     refreshVisibleItems()
@@ -504,11 +504,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func renameGroup(_ group: HistoryGroup, to name: String) throws {
+  func renameGroup(_ group: HistoryGroup, to name: String, icon: GroupIcon? = nil) throws {
     guard !groups.contains(where: { $0 != group && $0.name == name }) else {
       throw HistoryGroupNameError.duplicate
     }
-    try Storage.shared.context.transaction { group.name = name }
+    try Storage.shared.context.transaction {
+      group.name = name
+      if let icon { group.icon = icon }
+    }
     groups.sort { $0.name < $1.name }
     refreshVisibleItems()
   }
@@ -559,7 +562,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func move(_ item: HistoryItemDecorator, toGroupNamed name: String?) throws {
+  func move(_ item: HistoryItemDecorator, toGroupNamed name: String?, newGroupIcon: GroupIcon = .init()) throws {
     guard firstStoredItem(where: { $0.item == item.item }) != nil else {
       throw CocoaError(.managedObjectReferentialIntegrity, userInfo: [
         NSLocalizedDescriptionKey: String(localized: "group_item_missing")
@@ -567,7 +570,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
     let context = Storage.shared.context
     let existing = groups.first { $0.name == name }
-    let destination = name.map { existing ?? HistoryGroup(name: $0) }
+    let destination = name.map { existing ?? HistoryGroup(name: $0, icon: newGroupIcon) }
     try context.transaction {
       if let destination, existing == nil {
         context.insert(destination)

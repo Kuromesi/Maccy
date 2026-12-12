@@ -51,15 +51,21 @@ func groupAnExistingHistoryItemFrom280() throws {
     let item = try #require(migrated.mainContext.fetch(FetchDescriptor<HistoryItem>()).first)
     #expect(item.group == nil)
     let group = HistoryGroup(name: "Commands")
+    #expect(group.icon == GroupIcon())
     try migrated.mainContext.transaction {
       migrated.mainContext.insert(group)
       item.group = group
+      group.icon = GroupIcon(glyph: "terminal.fill", tint: 0x70D092)
+      migrated.mainContext.insert(HistoryGroup(name: "Ideas", icon: GroupIcon(glyph: "👩🏽‍💻")))
     }
   }
   do {
     let reopened = try ModelContainer(for: HistoryItem.self, configurations: configuration)
     let item = try #require(reopened.mainContext.fetch(FetchDescriptor<HistoryItem>()).first)
     #expect(item.group?.name == "Commands")
+    #expect(item.group?.icon == GroupIcon(glyph: "terminal.fill", tint: 0x70D092))
+    let ideas = try reopened.mainContext.fetch(FetchDescriptor<HistoryGroup>()).first { $0.name == "Ideas" }
+    #expect(ideas?.icon == GroupIcon(glyph: "👩🏽‍💻"))
     #expect(item.title == "git status")
     #expect(item.pin == "s")
     #expect(item.contents.first?.value == data)

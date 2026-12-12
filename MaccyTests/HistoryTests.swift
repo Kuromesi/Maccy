@@ -156,6 +156,38 @@ extension SharedStateTests {
       try history.dissolveGroup(other)
     }
 
+    @Test("Group icons follow their folder across moves and renames")
+    func groupIcons() throws {
+      let folder = GroupIcon(tint: 0x70D092)
+      let terminal = GroupIcon(glyph: "terminal.fill", tint: 0x1189FA)
+      let commands = try history.createGroup(named: "My commands", icon: folder)
+      let item = history.add(historyItem("swift build"))
+      try history.move(item, toGroupNamed: "Swift", newGroupIcon: terminal)
+      let swift = try #require(item.item.group)
+      #expect(swift.icon == terminal)
+      try history.move(item, toGroupNamed: commands.name)
+      try history.renameGroup(commands, to: "Daily")
+      #expect(commands.icon == folder)
+      #expect(swift.icon == terminal)
+      try history.renameGroup(commands, to: "Daily", icon: GroupIcon(glyph: "👩🏽‍💻"))
+      #expect(item.item.group?.icon.isEmoji == true)
+      try history.renameGroup(commands, to: commands.name, icon: GroupIcon())
+      #expect(commands.icon == GroupIcon())
+      #expect(item.text == "swift build")
+      try history.dissolveGroup(commands)
+      try history.dissolveGroup(swift)
+    }
+
+    @Test("One complete emoji is accepted as a group icon")
+    func groupEmoji() {
+      for value in ["👩🏽‍💻", "🇨🇳", "1️⃣", "🏳️‍🌈", "❤️", "💡"] {
+        #expect(GroupIcon.acceptsEmoji(value))
+      }
+      for value in ["", "1", "#", "a", "文", "🚀📝", "folder.fill"] {
+        #expect(!GroupIcon.acceptsEmoji(value))
+      }
+    }
+
     @Test("A saved collapse preference does not hide stored folders")
     func savedCollapsePreferenceDoesNotHideGroups() async throws {
       let snippet = history.add(historyItem("git status"))
