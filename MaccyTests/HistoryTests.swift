@@ -40,6 +40,27 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [second, first])
     }
 
+    @Test("Recent rows bound long labels and share app names without changing the original")
+    func recentRowPresentation() throws {
+      let original = "Start " + String(repeating: "长文本", count: 200) + " End"
+      let first = historyItem(original)
+      let second = historyItem("Second")
+      first.application = "com.apple.finder"
+      second.application = first.application
+      let entry = HistoryItemDecorator(first)
+      let other = HistoryItemDecorator(second)
+      #expect(entry.applicationImage === other.applicationImage)
+      #expect(entry.application == "Finder")
+      #expect(entry.application == other.application)
+      #expect(entry.rowTitle == "\(original.prefix(128))…\(original.suffix(128))")
+      #expect(entry.title == original)
+      #expect(entry.previewText.string == original)
+      #expect(entry.accessibilityLabel.hasPrefix(original))
+      entry.title = "Updated"
+      #expect(entry.rowTitle == "Updated")
+      #expect(other.rowTitle == "Second")
+    }
+
     @Test("The folder viewport uses whole rows and leaves room for recent copies")
     func groupViewport() {
       let row = Popup.itemHeight

@@ -1,4 +1,5 @@
 import AppKit.NSRunningApplication
+import Combine
 import Defaults
 import KeyboardShortcuts
 import Observation
@@ -61,6 +62,12 @@ class Popup {
 
   private var eventsMonitor: Any?
   @ObservationIgnored var dismissGroupIconPicker: (() -> Void)?
+  @ObservationIgnored var recentViewport = CGRect.zero
+  @ObservationIgnored var recentContentOrigin = CGPoint.zero
+  @ObservationIgnored private var wheelPoint: CGPoint?
+  @ObservationIgnored private var pendingScroll: DispatchWorkItem?
+  let recentScrollEnded = PassthroughSubject<CGPoint, Never>()
+  var isScrollingRecents: Bool { pendingScroll != nil }
 
   private var state: PopupState = .toggle
 
@@ -77,7 +84,7 @@ class Popup {
     guard eventsMonitor == nil else { return }
 
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.flagsChanged, .keyDown],
+      matching: [.flagsChanged, .keyDown, .scrollWheel, .mouseMoved, .leftMouseDown, .rightMouseDown],
       handler: handleEvent
     )
   }
@@ -93,6 +100,7 @@ class Popup {
   }
 
   func reset() {
+    cancelRecentScroll()
     state = .toggle
     KeyboardShortcuts.enable(.popup)
   }
@@ -131,6 +139,25 @@ class Popup {
   }
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
+    if event.type == .mouseMoved {
+      if isScrollingRecents, event.deltaX != 0 || event.deltaY != 0 { cancelRecentScroll() }
+      return event
+    }
+    if isScrollingRecents {
+      switch event.type {
+      case .keyDown:
+        // Return may arrive before the last wheel event has settled.
+        if KeyChord(event) == .selectCurrentItem {
+          finishRecentScroll()
+        } else {
+          cancelRecentScroll()
+        }
+      case .leftMouseDown, .rightMouseDown:
+        cancelRecentScroll()
+      default:
+        break
+      }
+    }
     // A popover without a text field leaves keyboard focus in the floating panel.
     if event.type == .keyDown, let dismissGroupIconPicker, KeyChord(event) == .close,
        NSApp.characterPickerWindow == nil {
@@ -140,12 +167,50 @@ class Popup {
     guard !AppState.shared.editingText else { return event }
 
     switch event.type {
+    case .scrollWheel:
+      if let panel = AppState.shared.appDelegate?.panel, event.window === panel {
+        let location = event.locationInWindow
+        let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
+        if recentViewport.contains(point) {
+          wheelPoint = point
+          recentContentMoved()
+        } else {
+          cancelRecentScroll()
+        }
+      }
+      return event
     case .keyDown:
       return handleKeyDown(event)
     case .flagsChanged:
       return handleFlagsChanged(event)
     default:
       return event
+    }
+  }
+
+  // A page-sized wheel input can keep moving the content after the last event.
+  func recentContentMoved() {
+    guard wheelPoint != nil else { return }
+    pendingScroll?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.finishRecentScroll() }
+    pendingScroll = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(55), execute: work)
+  }
+
+  private func cancelRecentScroll() {
+    pendingScroll?.cancel()
+    pendingScroll = nil
+    wheelPoint = nil
+  }
+
+  private func finishRecentScroll() {
+    guard let point = wheelPoint else { return }
+    cancelRecentScroll()
+    let state = AppState.shared
+    guard !isClosed(), !state.editingText,
+          !state.navigator.isDragAndDropInProgress, !state.navigator.isMultiSelectInProgress else { return }
+    if recentViewport.contains(point) {
+      recentScrollEnded.send(CGPoint(x: point.x - recentContentOrigin.x, y: point.y - recentContentOrigin.y))
     }
   }
 
