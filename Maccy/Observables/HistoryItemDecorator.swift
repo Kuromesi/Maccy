@@ -17,7 +17,17 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   let id = UUID()
 
-  var title: String = ""
+  var title: String = "" {
+    didSet {
+      // Only the row uses this bounded string. Keep the ends for middle truncation.
+      if let end = title.index(title.startIndex, offsetBy: 256, limitedBy: title.endIndex), end < title.endIndex {
+        rowTitle = "\(title.prefix(128))…\(title.suffix(128))"
+      } else {
+        rowTitle = title
+      }
+    }
+  }
+  private(set) var rowTitle = ""
   var attributedTitle: AttributedString?
   var titleHint: String?
   private(set) var searchContext: (text: AttributedString, isGroup: Bool)?
@@ -30,17 +40,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var shortcuts: [KeyShortcut] = []
 
   var application: String? {
-    if item.universalClipboard {
-      return "iCloud"
-    }
-
-    guard let bundle = item.application,
-      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
-    else {
-      return nil
-    }
-
-    return url.deletingPathExtension().lastPathComponent
+    item.universalClipboard ? "iCloud" : applicationImage.name
   }
 
   var hasImage: Bool { item.image != nil }
@@ -129,7 +129,6 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   init(_ item: HistoryItem, shortcuts: [KeyShortcut] = []) {
     self.item = item
     self.shortcuts = shortcuts
-    self.title = item.displayTitle
     self.applicationImage = ApplicationImageCache.shared.getImage(item: item)
 
     synchronizeItemPin()
@@ -281,13 +280,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   private func synchronizeItemTitle() {
-    _ = withObservationTracking {
+    title = withObservationTracking {
       item.displayTitle
     } onChange: { [weak self] in
-      DispatchQueue.main.async {
-        guard let self else { return }
-        self.title = self.item.displayTitle
-        self.synchronizeItemTitle()
+      DispatchQueue.main.async { [weak self] in
+        self?.synchronizeItemTitle()
       }
     }
   }

@@ -128,10 +128,16 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
+  // NSArgumentDomain needs a JSON string for the size and a plist Boolean for Defaults.
+  // A plain "NO" is a string and lets auto-preview move the header during a click.
+  private let compactWindowArguments = [
+    "-windowSize", #""[450,344]""#,
+    "-openPreviewAutomatically", #"<plist version="1.0"><false/></plist>"#
+  ]
+
   func testIndependentGroupScrolling() async throws {
     continueAfterFailure = false
-    // NSArgumentDomain needs a quoted string for the JSON-encoded size.
-    app.launchArguments += ["-windowSize", #""[450,344]""#, "-openPreviewAutomatically", "NO"]
+    app.launchArguments += compactWindowArguments
     app.launch()
     for number in 1...9 { copyToClipboard("Recent \(number)") }
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
@@ -165,14 +171,18 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
+    // XCUI can emit the first wheel tick while still moving across the other pane.
+    hover(folders)
     scrollIntoViewIfNeeded(last, in: folders)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
+    hover(recents)
     scrollIntoViewIfNeeded(items["Recent 1"], in: recents)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
+    try assertSelectionUnderPointer(in: recents)
 
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
@@ -189,6 +199,44 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
     app.typeKey("1", modifierFlags: [.command])
     assertPasteboardStringEquals("Recent 8")
+  }
+
+  func testRecentScrollSelection() async throws {
+    continueAfterFailure = false
+    app.launchArguments += compactWindowArguments
+    app.launch()
+    for number in 1...12 { copyToClipboard("Entry \(number)") }
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let recents = app.scrollViews["history-scroll-view"].firstMatch
+    XCTAssertTrue(recents.waitForExistence(timeout: 5))
+    app.buttons.matching(NSPredicate(format: "identifier IN %@", ["sidebar.left", "sidebar.right"])).firstMatch.click()
+    XCTAssertTrue(app.descendants(matching: .any)["history-item-metadata"].firstMatch.waitForExistence(timeout: 3))
+    hover(recents)
+    recents.scroll(byDeltaX: 0, deltaY: -recents.frame.height)
+    try assertSelectionUnderPointer(in: recents)
+    scrollIntoViewIfNeeded(items["Entry 1"], in: recents)
+    try assertSelectionUnderPointer(in: recents)
+    recents.scroll(byDeltaX: 0, deltaY: recents.frame.height)
+    try assertSelectionUnderPointer(in: recents)
+    scrollIntoViewIfNeeded(items["Entry 12"], in: recents)
+    let selection = try assertSelectionUnderPointer(in: recents)
+    let value = try XCTUnwrap(selection.label.components(separatedBy: ", ").first)
+    app.typeKey(.return, modifierFlags: [])
+    assertPasteboardStringEquals(value)
+  }
+
+  @discardableResult
+  private func assertSelectionUnderPointer(in list: XCUIElement) throws -> XCUIElement {
+    let position = NSEvent.mouseLocation
+    let screen = try XCTUnwrap(NSScreen.screens.first)
+    let point = CGPoint(x: position.x, y: screen.frame.maxY - position.y)
+    XCTAssertTrue(list.frame.contains(point), "Pointer \(point) outside \(list.frame)")
+    let row = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.frame.contains(point) })
+    XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 2), app.debugDescription)
+    return row
   }
 
   func testCustomGroupIcon() async throws {
