@@ -130,7 +130,8 @@ class MaccyUITests: XCTestCase {
 
   func testIndependentGroupScrolling() async throws {
     continueAfterFailure = false
-    app.launchArguments += ["-windowSize", "[450,344]", "-openPreviewAutomatically", "NO"]
+    // NSArgumentDomain needs a quoted string for the JSON-encoded size.
+    app.launchArguments += ["-windowSize", #""[450,344]""#, "-openPreviewAutomatically", "NO"]
     app.launch()
     for number in 1...9 { copyToClipboard("Recent \(number)") }
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
@@ -152,6 +153,7 @@ class MaccyUITests: XCTestCase {
     let folders = app.scrollViews["history-groups-scroll-view"].firstMatch
     let recents = app.scrollViews["history-scroll-view"].firstMatch
     XCTAssertTrue(folders.waitForExistence(timeout: 3), app.debugDescription)
+    XCTAssertEqual(app.dialogs.firstMatch.frame.height, 344, accuracy: 1)
     XCTAssertLessThan(folders.frame.height, recents.frame.height)
     XCTAssertLessThanOrEqual(folders.frame.maxY, recents.frame.minY)
     let first = folders.buttons["Alpha"].firstMatch
@@ -161,12 +163,14 @@ class MaccyUITests: XCTestCase {
     let recentY = newest.frame.midY
     app.typeKey(.upArrow, modifierFlags: .command)
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
-    folders.scroll(byDeltaX: 0, deltaY: -20)
+    folders.scroll(byDeltaX: 0, deltaY: -96)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
-    recents.scroll(byDeltaX: 0, deltaY: -20)
+    recents.scroll(byDeltaX: 0, deltaY: -216)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
 
@@ -175,6 +179,8 @@ class MaccyUITests: XCTestCase {
     _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertTrue(newest.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
+    XCTAssertEqual(newest.frame.minY, recents.frame.minY, accuracy: 1)
     app.typeKey(.upArrow, modifierFlags: [])
     XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 3), app.debugDescription)
     app.typeKey(.downArrow, modifierFlags: [])
