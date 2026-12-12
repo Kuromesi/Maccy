@@ -45,6 +45,7 @@ struct ContentView: View {
               searchFocused = true
             }
             .onMouseMove {
+              if appState.popup.isScrollingRecents { appState.popup.cancelRecentScroll() }
               let navigator = appState.navigator
               if navigator.isKeyboardNavigating { navigator.isKeyboardNavigating = false }
               if appState.preview.state.isOpen && !appState.history.groups.isEmpty {

@@ -8,7 +8,7 @@ private struct HoverSelectionModifier: ViewModifier {
   let sidebarMember: HistoryItemDecorator?
 
   private var canSelect: Bool {
-    !appState.editingText && !appState.navigator.isDragAndDropInProgress
+    !appState.popup.isScrollingRecents && !appState.editingText && !appState.navigator.isDragAndDropInProgress
       && !appState.navigator.isMultiSelectInProgress
   }
 
@@ -47,7 +47,7 @@ private struct HoverSelectionModifier: ViewModifier {
           if navigator.leadSelection == id {
             crossingAt = nil
             navigator.lastMainRowPointer = NSEvent.mouseLocation
-          } else if crossingAt != nil || (folder != nil && NSApp.currentEvent?.type == .mouseMoved) {
+          } else if crossingAt != nil || (NSApp.currentEvent?.type == .mouseMoved && !navigator.isKeyboardNavigating) {
             updateHover()
           }
         }

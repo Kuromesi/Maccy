@@ -1,4 +1,5 @@
 import AppKit.NSRunningApplication
+import Combine
 import Defaults
 import KeyboardShortcuts
 import Observation
@@ -61,6 +62,10 @@ class Popup {
 
   private var eventsMonitor: Any?
   @ObservationIgnored var dismissGroupIconPicker: (() -> Void)?
+  @ObservationIgnored var recentViewport = CGRect.zero
+  @ObservationIgnored private var pendingScroll: DispatchWorkItem?
+  let recentScrollEnded = PassthroughSubject<CGPoint, Never>()
+  var isScrollingRecents: Bool { pendingScroll != nil }
 
   private var state: PopupState = .toggle
 
@@ -77,7 +82,7 @@ class Popup {
     guard eventsMonitor == nil else { return }
 
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.flagsChanged, .keyDown],
+      matching: [.flagsChanged, .keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown],
       handler: handleEvent
     )
   }
@@ -93,6 +98,7 @@ class Popup {
   }
 
   func reset() {
+    cancelRecentScroll()
     state = .toggle
     KeyboardShortcuts.enable(.popup)
   }
@@ -131,6 +137,21 @@ class Popup {
   }
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
+    if isScrollingRecents {
+      switch event.type {
+      case .keyDown:
+        // Return may arrive before the last wheel event has settled.
+        if KeyChord(event) == .selectCurrentItem {
+          finishRecentScroll()
+        } else {
+          cancelRecentScroll()
+        }
+      case .leftMouseDown, .rightMouseDown:
+        cancelRecentScroll()
+      default:
+        break
+      }
+    }
     // A popover without a text field leaves keyboard focus in the floating panel.
     if event.type == .keyDown, let dismissGroupIconPicker, KeyChord(event) == .close,
        NSApp.characterPickerWindow == nil {
@@ -140,6 +161,19 @@ class Popup {
     guard !AppState.shared.editingText else { return event }
 
     switch event.type {
+    case .scrollWheel:
+      if let panel = AppState.shared.appDelegate?.panel, event.window === panel {
+        let location = event.locationInWindow
+        let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
+        if recentViewport.contains(point) {
+          // Discrete wheels have no phase. Momentum events extend the same quiet period.
+          pendingScroll?.cancel()
+          let work = DispatchWorkItem { [weak self] in self?.finishRecentScroll() }
+          pendingScroll = work
+          DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(55), execute: work)
+        }
+      }
+      return event
     case .keyDown:
       return handleKeyDown(event)
     case .flagsChanged:
@@ -147,6 +181,21 @@ class Popup {
     default:
       return event
     }
+  }
+
+  func cancelRecentScroll() {
+    pendingScroll?.cancel()
+    pendingScroll = nil
+  }
+
+  private func finishRecentScroll() {
+    cancelRecentScroll()
+    let state = AppState.shared
+    guard let panel = state.appDelegate?.panel, panel.isKeyWindow, !state.editingText,
+          !state.navigator.isDragAndDropInProgress, !state.navigator.isMultiSelectInProgress else { return }
+    let location = panel.mouseLocationOutsideOfEventStream
+    let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
+    if recentViewport.contains(point) { recentScrollEnded.send(point) }
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
