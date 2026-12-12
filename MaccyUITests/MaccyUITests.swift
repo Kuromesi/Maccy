@@ -315,9 +315,24 @@ class MaccyUITests: XCTestCase {
         let name = app.textFields["history-group-name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.typeText("Commands")
+        app.buttons["history-group-icon"].firstMatch.click()
+        let mint = app.buttons["group-tint-70d092"].firstMatch
+        XCTAssertTrue(mint.waitForExistence(timeout: 3))
+        mint.click()
+        let close = app.buttons["group-icon-close"].firstMatch
+        close.click()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
         app.buttons["history-group-save"].firstMatch.click()
       } else {
-        app.menuItems["Commands"].firstMatch.click()
+        let destination = app.menuItems["Commands"].firstMatch
+        if number == 6 {
+          XCTAssertTrue(destination.waitForExistence(timeout: 3))
+          let screenshot = XCTAttachment(screenshot: destination.screenshot())
+          screenshot.name = "Group menu icon"
+          screenshot.lifetime = .keepAlways
+          add(screenshot)
+        }
+        destination.click()
       }
       XCTAssertTrue(members.waitForExistence(timeout: 3), app.debugDescription)
     }

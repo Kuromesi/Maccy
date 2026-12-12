@@ -256,7 +256,8 @@ struct GroupIconPicker: View {
   }
 
   private var emojiChoices: some View {
-    VStack(spacing: 8) {
+    let invalid = !customEmoji.isEmpty && !GroupIcon.acceptsEmoji(customEmoji)
+    return VStack(spacing: 8) {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(Self.emojis, id: \.self) { emoji in
           tile(selected: icon.glyph == emoji) {
@@ -269,8 +270,14 @@ struct GroupIconPicker: View {
         }
       }
       Divider()
+        .opacity(invalid ? 0 : 1)
+        .overlay {
+          if invalid {
+            Text("group_icon_invalid").font(.caption).foregroundStyle(.red).fixedSize()
+          }
+        }
       HStack {
-        if let glyph = icon.glyph, icon.isEmoji, !Self.emojis.contains(glyph), customEmoji.isEmpty {
+        if let glyph = icon.glyph, icon.isEmoji, !Self.emojis.contains(glyph) {
           Text(verbatim: glyph)
         }
         TextField("group_icon_input", text: $customEmoji)
@@ -289,11 +296,6 @@ struct GroupIconPicker: View {
         .keyboardShortcut(.space, modifiers: [.control, .command])
       }
       .disabled(tab != .emoji)
-      .overlay(alignment: .bottomLeading) {
-        if !customEmoji.isEmpty && !GroupIcon.acceptsEmoji(customEmoji) {
-          Text("group_icon_invalid").font(.caption2).foregroundStyle(.red).offset(y: 13)
-        }
-      }
     }
   }
 
