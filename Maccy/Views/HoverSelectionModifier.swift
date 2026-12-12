@@ -2,81 +2,88 @@ import SwiftUI
 
 private struct HoverSelectionModifier: ViewModifier {
   @Environment(AppState.self) private var appState
-  @State private var waitingToSelect = false
-  var id: UUID
-  var isGroupSidebarMember: Bool
+  @State private var crossingAt: NSPoint?
+  let id: UUID
+  let folder: HistoryGroup?
+  let sidebarMember: HistoryItemDecorator?
 
+  private var canSelect: Bool {
+    !appState.editingText && !appState.navigator.isDragAndDropInProgress
+      && !appState.navigator.isMultiSelectInProgress
+  }
+
+  @ViewBuilder
   func body(content: Content) -> some View {
-    content.onHover { hovering in
-      waitingToSelect = false
-      let navigator = appState.navigator
-      if !hovering, isGroupSidebarMember, navigator.pendingMemberHover == id {
-        navigator.pendingMemberHover = nil
-      }
-      guard hovering, !appState.editingText, !navigator.isDragAndDropInProgress else { return }
-      if !isGroupSidebarMember, navigator.isKeyboardNavigating,
-         navigator.lastMainRowPointer == NSEvent.mouseLocation { return }
-
-      let crossingRows: Bool
-      if isGroupSidebarMember {
-        guard NSApp.currentEvent?.type != .scrollWheel else { return }
-        crossingRows = navigator.selectedMemberGroup != nil && navigator.leadSelection != id
-          && navigator.lastMemberRowPointer != nil
-      } else {
-        crossingRows = !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
-      }
-      if crossingRows {
-        if isGroupSidebarMember { navigator.pendingMemberHover = id }
-        waitingToSelect = true
-        return
-      }
-      if !navigator.isKeyboardNavigating && !navigator.isMultiSelectInProgress {
-        navigator.selectWithoutScrolling(id: id)
-        recordPointer()
-      } else {
-        navigator.hoverSelectionWhileKeyboardNavigating = id
-      }
-    }
-    .onContinuousHover { phase in
-      if case .active = phase { recordPointer() }
-    }
-    .task(id: waitingToSelect) {
-      guard waitingToSelect else { return }
-      let navigator = appState.navigator
-      if isGroupSidebarMember {
-        var pointerY = NSEvent.mouseLocation.y
-        // Keep the target while crossing rows toward either the toolbar or the details.
-        while navigator.pendingMemberHover == id && !Task.isCancelled {
-          try? await Task.sleep(for: .milliseconds(50))
-          let nextY = NSEvent.mouseLocation.y
-          if abs(pointerY - nextY) <= 1 { break }
-          pointerY = nextY
+    if let sidebarMember {
+      content.onHover { hovering in
+        guard hovering, canSelect, NSApp.currentEvent?.type != .scrollWheel else { return }
+        let navigator = appState.navigator
+        if navigator.isKeyboardNavigating {
+          navigator.hoverSelectionWhileKeyboardNavigating = id
+        } else {
+          navigator.selectWithoutScrolling(item: sidebarMember)
         }
-      } else {
-        try? await Task.sleep(for: .milliseconds(180))
       }
-      guard !Task.isCancelled, waitingToSelect, !appState.editingText, !navigator.isKeyboardNavigating,
-            !navigator.isMultiSelectInProgress, !navigator.isDragAndDropInProgress else { return }
-      if isGroupSidebarMember, navigator.pendingMemberHover != id { return }
-      waitingToSelect = false
-      navigator.selectWithoutScrolling(id: id)
-      recordPointer()
+    } else {
+      content
+        .onHover { hovering in
+          crossingAt = nil
+          guard hovering, canSelect else { return }
+          let navigator = appState.navigator
+          if navigator.isKeyboardNavigating, navigator.lastMainRowPointer == NSEvent.mouseLocation { return }
+          if folder != nil {
+            guard NSApp.currentEvent?.type == .mouseMoved || NSApp.currentEvent?.type == .mouseEntered else { return }
+            navigator.isKeyboardNavigating = false
+          }
+          if navigator.isKeyboardNavigating {
+            navigator.hoverSelectionWhileKeyboardNavigating = id
+          } else {
+            updateHover()
+          }
+        }
+        .onContinuousHover { phase in
+          guard case .active = phase, canSelect else { return }
+          let navigator = appState.navigator
+          if navigator.leadSelection == id {
+            crossingAt = nil
+            navigator.lastMainRowPointer = NSEvent.mouseLocation
+          } else if crossingAt != nil || (folder != nil && NSApp.currentEvent?.type == .mouseMoved) {
+            updateHover()
+          }
+        }
+        .task(id: crossingAt) {
+          guard crossingAt != nil else { return }
+          try? await Task.sleep(for: .seconds(PreviewPointerPath.grace))
+          guard !Task.isCancelled, canSelect, !appState.navigator.isKeyboardNavigating,
+                NSApp.currentEvent?.type != .scrollWheel else { return }
+          select()
+        }
     }
   }
 
-  private func recordPointer() {
-    let navigator = appState.navigator
-    guard navigator.leadSelection == id else { return }
-    if isGroupSidebarMember {
-      navigator.lastMemberRowPointer = NSEvent.mouseLocation
+  private func updateHover() {
+    if !appState.history.groups.isEmpty && appState.navigator.pointerIsHeadingToPreview {
+      crossingAt = NSEvent.mouseLocation
     } else {
-      navigator.lastMainRowPointer = NSEvent.mouseLocation
+      select()
     }
+  }
+
+  private func select() {
+    crossingAt = nil
+    let navigator = appState.navigator
+    if let folder {
+      navigator.selectGroup(folder)
+      if !appState.preview.state.isOpen { appState.preview.togglePreview() }
+    } else {
+      navigator.selectWithoutScrolling(id: id)
+    }
+    navigator.lastMainRowPointer = NSEvent.mouseLocation
   }
 }
 
 extension View {
-  func hoverSelectionId(_ id: UUID, isGroupSidebarMember: Bool = false) -> some View {
-    modifier(HoverSelectionModifier(id: id, isGroupSidebarMember: isGroupSidebarMember))
+  func hoverSelectionId(_ id: UUID, folder: HistoryGroup? = nil, sidebarMember: HistoryItemDecorator? = nil) -> some View {
+    modifier(HoverSelectionModifier(id: id, folder: folder, sidebarMember: sidebarMember))
   }
 }

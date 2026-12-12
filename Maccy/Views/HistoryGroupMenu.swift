@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HistoryGroupRow: View {
   @Environment(AppState.self) private var appState
-  @State private var hoverPending = false
   @State private var hovered = false
   let group: HistoryGroup
   let count: Int
@@ -13,8 +12,9 @@ struct HistoryGroupRow: View {
     let showsActions = selected || browsing || hovered
     HStack(spacing: 0) {
       Button {
-        hoverPending = false
-        showMembers()
+        appState.navigator.selectGroup(group)
+        appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
+        if !appState.preview.state.isOpen { appState.preview.togglePreview() }
       } label: {
         HStack(spacing: 6) {
           Image(systemName: browsing ? "folder.fill" : "folder")
@@ -60,55 +60,8 @@ struct HistoryGroupRow: View {
     }
     .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
-    .onMouseMove { updateHover() }
-    .onHover { hovering in
-      hovered = hovering
-      if !hovering {
-        hoverPending = false
-      } else if NSApp.currentEvent?.type == .mouseMoved || NSApp.currentEvent?.type == .mouseEntered {
-        updateHover()
-      }
-    }
-    .onChange(of: appState.navigator.isKeyboardNavigating) {
-      if appState.navigator.isKeyboardNavigating { hoverPending = false }
-    }
-    .task(id: hoverPending) {
-      guard hoverPending else { return }
-      // A vertical switch should settle quickly. Allow time to cross toward the open preview.
-      try? await Task.sleep(for: .milliseconds(55))
-      guard !Task.isCancelled else { return }
-      if appState.navigator.pointerIsHeadingToPreview {
-        try? await Task.sleep(for: .milliseconds(125))
-      }
-      guard !Task.isCancelled, hoverPending, !appState.editingText else { return }
-      hoverPending = false
-      guard NSApp.currentEvent?.type != .scrollWheel else { return }
-      // Crossing a folder on the way to the preview toolbar should keep the item's actions in place.
-      showMembers()
-    }
-  }
-
-  private func updateHover() {
-    guard NSApp.currentEvent?.type != .scrollWheel, !appState.editingText, !appState.navigator.isDragAndDropInProgress,
-          !appState.navigator.isMultiSelectInProgress else { return }
-    let navigator = appState.navigator
-    navigator.isKeyboardNavigating = false
-    if navigator.selectedGroup == group && appState.preview.state.isOpen {
-      hoverPending = false
-      navigator.lastMainRowPointer = NSEvent.mouseLocation
-    } else if (appState.preview.state.isOpen && appState.history.expandedGroup != nil)
-                || navigator.pointerIsHeadingToPreview {
-      hoverPending = true
-    } else {
-      hoverPending = false
-      showMembers()
-    }
-  }
-
-  private func showMembers() {
-    appState.navigator.selectGroup(group)
-    appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
-    if !appState.preview.state.isOpen { appState.preview.togglePreview() }
+    .onHover { hovered = $0 }
+    .hoverSelectionId(group.rowID, folder: group)
   }
 }
 

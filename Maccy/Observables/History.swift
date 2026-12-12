@@ -103,6 +103,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
+  private var membersByGroup: [UUID: [HistoryItemDecorator]] = [:]
   private var numberedItems: [HistoryItemDecorator] = []
 
   @ObservationIgnored
@@ -586,7 +587,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   func members(of group: HistoryGroup) -> [HistoryItemDecorator] {
-    items.filter { $0.item.group == group }
+    if isFiltered || !displayedQuery.isEmpty { return items.filter { $0.item.group == group } }
+    return membersByGroup[group.rowID] ?? []
   }
 
   func expand(_ group: HistoryGroup?) {
@@ -754,14 +756,17 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let showGroups = !isFiltered && !groups.isEmpty
     visiblePins = showGroups ? pinnedItems.filter { $0.item.group == nil } : pinnedItems
     let recent = showGroups ? unpinnedItems.filter { $0.item.group == nil } : unpinnedItems
-    var folders: [HistoryRow] = []
+    // Reuse the folder counts' member lists for hover, keyboard navigation and shortcuts.
+    var sections: [UUID: [HistoryItemDecorator]] = [:]
     if showGroups {
-      let sections = Dictionary(grouping: items, by: { $0.item.group?.name })
-      for group in groups {
-        let members = sections[group.name] ?? []
-        folders.append(.group(group, count: members.count))
+      for item in items {
+        if let group = item.item.group {
+          sections[group.rowID, default: []].append(item)
+        }
       }
     }
+    membersByGroup = sections
+    let folders = showGroups ? groups.map { HistoryRow.group($0, count: sections[$0.rowID]?.count ?? 0) } : []
     scrollRows = folders + recent.map(HistoryRow.item)
     displayedQuery = searchQuery
 
@@ -771,7 +776,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private func updateNumberedShortcuts(keepingCommonPrefix: Bool) {
     var next = Array(scrollRows.lazy.compactMap(\.entry).filter { $0.isVisible && $0.isUnpinned }.prefix(9))
     if next.count < 9, !isFiltered, let group = expandedGroup {
-      let members = items.lazy.filter { $0.item.group == group && $0.isVisible && $0.isUnpinned }
+      let members = self.members(of: group).lazy.filter { $0.isVisible && $0.isUnpinned }
       next.append(contentsOf: members.prefix(9 - next.count))
     }
 

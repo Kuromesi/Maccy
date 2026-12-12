@@ -10,17 +10,16 @@ struct SlideoutContentView: View {
 
   var body: some View {
     let group = selectedGroup
-    let item = appState.navigator.leadHistoryItem
     Group {
       if let group {
-        GroupPreviewView(group: group, members: appState.history.members(of: group), selectedMember: item)
+        GroupPreviewView(group: group, members: appState.history.members(of: group))
           .id(group.rowID)
       } else {
         VStack {
           ToolbarView()
             .disabled(appState.renamingItem != nil)
 
-          if let item {
+          if let item = appState.navigator.leadHistoryItem {
             PreviewItemView(item: item)
           } else if let pasteStack = appState.history.pasteStack,
             appState.navigator.pasteStackSelected {
@@ -44,20 +43,17 @@ private struct GroupPreviewView: View {
 
   let group: HistoryGroup
   let members: [HistoryItemDecorator]
-  let selectedMember: HistoryItemDecorator?
 
   var body: some View {
     GeometryReader { geometry in
       let spacing: CGFloat = 6
       let rowHeight = Popup.itemHeight
       let available = geometry.size.height
-      let stacksTools = !members.isEmpty && geometry.size.width < 240
-      let toolsHeight = stacksTools ? rowHeight : 0
       let titleLimit = max(
         rowHeight,
-        min(available * 0.4, available - 3 * rowHeight - toolsHeight - 2 * spacing)
+        min(available * 0.4, available - 3 * rowHeight - 2 * spacing)
       )
-      let headerHeight = min(groupTitleHeight, titleLimit) + toolsHeight
+      let headerHeight = min(groupTitleHeight, titleLimit)
       let remaining = available - headerHeight - 2 * spacing
       // Show three rows when possible, keeping two lines for compact details.
       let minimumDetails = min(max(available / 3, 4 * rowHeight), max(2 * rowHeight, remaining - 3 * rowHeight))
@@ -71,23 +67,19 @@ private struct GroupPreviewView: View {
       let detailHeight = max(0, available - headerHeight - listHeight - 2 * spacing)
 
       VStack(alignment: .leading, spacing: spacing) {
-        header(titleHeight: titleLimit, stacksTools: stacksTools)
-        memberList(measuresContent: measureMembers, showsInlineMove: !stacksTools)
+        header(titleHeight: titleLimit)
+        memberList(measuresContent: measureMembers)
           .frame(height: listHeight)
           .readHeight(appState, into: \.popup.memberListHeight)
         if !members.isEmpty {
           VStack(alignment: .leading, spacing: 0) {
-            if let selectedMember {
-              memberDetails(selectedMember, height: detailHeight, compact: stacksTools)
+            if let selectedMember = appState.navigator.leadHistoryItem {
+              memberDetails(selectedMember, height: detailHeight, compact: geometry.size.width < 240)
                 .id(selectedMember.id)
             }
           }
           // Keep the member list in place as selection changes the details.
           .frame(height: detailHeight, alignment: .topLeading)
-          .contentShape(Rectangle())
-          .onHover { hovering in
-            if hovering { appState.navigator.pendingMemberHover = nil }
-          }
         }
       }
     }
@@ -96,32 +88,26 @@ private struct GroupPreviewView: View {
     .accessibilityIdentifier("history-group-sidebar")
   }
 
-  private func memberList(measuresContent: Bool, showsInlineMove: Bool) -> some View {
+  private func memberList(measuresContent: Bool) -> some View {
     ScrollViewReader { scroll in
       ScrollView {
         if measuresContent {
-          VStack(alignment: .leading, spacing: 0) { memberRows(showsInlineMove: showsInlineMove) }
+          VStack(alignment: .leading, spacing: 0) { memberRows() }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { memberContentHeight = $0.rounded(.up) }
         } else {
-          LazyVStack(alignment: .leading, spacing: 0) { memberRows(showsInlineMove: showsInlineMove) }
+          LazyVStack(alignment: .leading, spacing: 0) { memberRows() }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
       .accessibilityIdentifier("history-group-members")
-      .onHover { hovering in
-        if !hovering {
-          appState.navigator.lastMemberRowPointer = nil
-          appState.navigator.pendingMemberHover = nil
-        }
-      }
       .onMouseMove {
         let navigator = appState.navigator
         if let pending = navigator.hoverSelectionWhileKeyboardNavigating,
            !members.contains(where: { $0.id == pending }) {
           navigator.hoverSelectionWhileKeyboardNavigating = nil
         }
-        navigator.isKeyboardNavigating = false
+        if navigator.isKeyboardNavigating { navigator.isKeyboardNavigating = false }
       }
       .onChange(of: appState.navigator.leadHistoryItem?.id, initial: true) { _, id in
         if let id, appState.navigator.isKeyboardNavigating {
@@ -135,7 +121,7 @@ private struct GroupPreviewView: View {
   }
 
   @ViewBuilder
-  private func memberRows(showsInlineMove: Bool) -> some View {
+  private func memberRows() -> some View {
     if members.isEmpty {
       Text("group_empty_hint").font(.callout).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -147,39 +133,19 @@ private struct GroupPreviewView: View {
         previous: index > 0 ? members[index - 1] : nil,
         next: index + 1 < members.count ? members[index + 1] : nil,
         index: index,
-        isGroupSidebarMember: true,
-        showsInlineMove: showsInlineMove
+        isGroupSidebarMember: true
       )
       .id(member.id)
     }
   }
 
-  @ViewBuilder
-  private func header(titleHeight: CGFloat, stacksTools: Bool) -> some View {
-    let title = ScrollView {
+  private func header(titleHeight: CGFloat) -> some View {
+    ScrollView {
       groupTitle
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupTitleHeight = $0 }
     }
     .frame(height: min(groupTitleHeight, titleHeight))
     .scrollBounceBehavior(.basedOnSize)
-
-    let tools = ToolbarView(showsGroupMove: stacksTools)
-      .disabled(appState.renamingItem != nil)
-      .frame(height: Popup.itemHeight)
-
-    if members.isEmpty {
-      title
-    } else if stacksTools {
-      VStack(spacing: 0) {
-        title
-        tools.frame(maxWidth: .infinity, alignment: .trailing)
-      }
-    } else {
-      HStack(alignment: .top, spacing: 8) {
-        title
-        tools.frame(width: 96, alignment: .trailing)
-      }
-    }
   }
 
   private var groupTitle: some View {

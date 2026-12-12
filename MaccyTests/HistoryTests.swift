@@ -326,6 +326,55 @@ extension SharedStateTests {
       #expect(shortcutTargets == [latest])
     }
 
+    @Test("Only a recent horizontal approach protects the sidebar on either side")
+    func previewPointerDirection() {
+      var path = PreviewPointerPath()
+      let start = NSPoint(x: 100, y: 120)
+      path.record(start, at: 0)
+      let edge = NSPoint(x: 95, y: 114)
+      path.record(edge, at: 0.010)
+      let toward = NSPoint(x: 74, y: 108)
+      #expect(path.isHeading(toward: .left, from: edge, to: toward, at: 0.020))
+      #expect(!path.isHeading(toward: .right, from: edge, to: toward, at: 0.020))
+      #expect(!path.isHeading(toward: .left, from: edge, to: NSPoint(x: 92, y: 112), at: 0.020))
+      #expect(!path.isHeading(toward: .left, from: edge, to: NSPoint(x: 80, y: 88), at: 0.020))
+      #expect(!path.isHeading(toward: .left, from: edge, to: toward, at: 0.100))
+      path.record(toward, at: 0.110)
+      #expect(path.isHeading(toward: .right, from: toward, to: start, at: 0.125))
+    }
+
+    @Test("Sidebar members follow moves, pins, copies, searches and deletions")
+    func groupMemberUpdates() throws {
+      let first = history.add(historyItem("First sidebar command"))
+      let second = history.add(historyItem("Second sidebar command"))
+      try history.move(first, toGroupNamed: "Source folder")
+      try history.move(second, toGroupNamed: "Source folder")
+      let source = try #require(first.item.group)
+      #expect(history.members(of: source) == [second, first])
+      history.togglePin(second)
+      #expect(history.members(of: source) == [first, second])
+      let replacement = history.add(historyItem("First sidebar command"))
+      #expect(history.members(of: source) == [replacement, second])
+      try history.renameGroup(source, to: "Renamed source folder")
+      try history.move(replacement, toGroupNamed: "Destination folder")
+      let destination = try #require(replacement.item.group)
+      #expect(history.members(of: source) == [second])
+      #expect(history.members(of: destination) == [replacement])
+      history.searchQuery = "First sidebar command"
+      history.searchThrottler.flush()
+      #expect(history.members(of: destination) == [replacement])
+      history.searchQuery = ""
+      history.searchThrottler.flush()
+      #expect(history.members(of: source) == [second])
+      history.delete(replacement)
+      #expect(history.members(of: destination).isEmpty)
+      #expect(history.scrollRows.contains(.group(destination, count: 0)))
+      try history.dissolveGroup(source)
+      #expect(history.members(of: source).isEmpty)
+      #expect(history.visiblePins.contains(second))
+      try history.dissolveGroup(destination)
+    }
+
     @Test("Search confirmation and duplicate aliases use the current results")
     func groupSearchConfirmation() throws {
       let previousMode = Defaults[.searchMode]

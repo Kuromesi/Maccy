@@ -22,6 +22,7 @@
 "group_name" = "Group name";
 "group_create_and_move" = "Create and Move";
 "group_item_missing" = "This entry is no longer in the history. Select it again to move it.";
+"group_member_actions" = "Item Actions";
 "group_actions" = "Group Actions";
 "group_new_help" = "New Group · ⌃⌘N";
 "group_create" = "Create Group";

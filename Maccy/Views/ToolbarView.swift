@@ -69,7 +69,6 @@ struct ToolbarView: View {
   @State private var editingItem: HistoryItemDecorator?
 
   @Namespace var unionNamespace
-  var showsGroupMove = false
 
   enum Section: Hashable {
     case itemOptions
@@ -94,19 +93,8 @@ struct ToolbarView: View {
     return item
   }
 
-  private var selectedImageText: String? {
-    guard let item = selectedImageItem else {
-      return nil
-    }
-
-    let text = item.item.title
-    return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
-  }
-
   private var editItemEnabled: Bool {
-    guard appState.navigator.selection.count == 1 else { return false }
-    guard let item = appState.navigator.selection.first else { return false }
-    return item.hasPlainText || item.hasRichText || item.hasImage
+    appState.navigator.selection.count == 1 && appState.navigator.selection.first?.canEditContent == true
   }
 
   private var editableItem: HistoryItemDecorator? {
@@ -121,13 +109,13 @@ struct ToolbarView: View {
 
         if selectedImageItem != nil {
           ToolbarButton {
-            guard let selectedImageText else { return }
+            guard let selectedImageText = selectedImageItem?.extractedImageText else { return }
             Clipboard.shared.copyInMaccy(selectedImageText)
           } label: {
             Image(systemName: "text.viewfinder")
           }
           .shortcutKeyHelp(key: "CopyExtractedText", tableName: "PreviewItemView")
-          .disabled(selectedImageText == nil)
+          .disabled(selectedImageItem?.extractedImageText == nil)
         }
 
         ToolbarButton {
@@ -158,10 +146,6 @@ struct ToolbarView: View {
         .shortcutKeyHelp(key: "EditItem", tableName: "PreviewItemView")
         .disabled(!editItemEnabled)
         .accessibilityIdentifier("edit-item")
-
-        if showsGroupMove, let item = appState.navigator.leadHistoryItem {
-          MoveToHistoryGroupMenu(item: item, iconOnly: true)
-        }
 
         ToolbarButton {
           appState.deleteSelection()

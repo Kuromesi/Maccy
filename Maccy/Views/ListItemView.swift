@@ -50,7 +50,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionAppearance: SelectionAppearance = .none
   var showTitleWithImage = false
   var groupActionCount = 0
-  var isGroupSidebarMember = false
+  var sidebarMember: HistoryItemDecorator?
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
   @ViewBuilder var title: () -> Title
@@ -150,7 +150,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityValue(Text(displaySelectionIndex ?? ""))
-    .hoverSelectionId(selectionId, isGroupSidebarMember: isGroupSidebarMember)
+    .hoverSelectionId(selectionId, sidebarMember: sidebarMember)
     .help(help ?? "")
   }
 }

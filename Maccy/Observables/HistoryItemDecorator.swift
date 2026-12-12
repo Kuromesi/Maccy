@@ -47,6 +47,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
+  var canEditContent: Bool { hasPlainText || hasRichText || hasImage }
+  var extractedImageText: String? {
+    guard hasImage, !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return item.title
+  }
 
   var previewImageGenerationTask: Task<(), Error>?
   var thumbnailImageGenerationTask: Task<(), Error>?

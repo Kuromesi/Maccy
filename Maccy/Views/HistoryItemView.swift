@@ -8,7 +8,6 @@ struct HistoryItemView: View {
   var index: Int
   var maximumThumbnailHeight: CGFloat?
   var isGroupSidebarMember = false
-  var showsInlineMove = true
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -47,6 +46,8 @@ struct HistoryItemView: View {
   var body: some View {
     if appState.renamingItem == item {
       HistoryItemRenameView(item: item)
+    } else if isGroupSidebarMember {
+      GroupMemberRow(item: item) { copyButton }
     } else {
       ZStack(alignment: Alignment(horizontal: .groupActionColumn, vertical: .center)) {
         copyButton
@@ -65,10 +66,8 @@ struct HistoryItemView: View {
               .accessibilityLabel(Text("group_rename"))
               .accessibilityIdentifier("history-item-rename")
             }
-            if showsInlineMove {
-              MoveToHistoryGroupMenu(item: item, iconOnly: true)
-                .environment(\.colorScheme, .dark)
-            }
+            MoveToHistoryGroupMenu(item: item, iconOnly: true)
+              .environment(\.colorScheme, .dark)
           }
           .foregroundStyle(.white)
         }
@@ -89,7 +88,7 @@ struct HistoryItemView: View {
       guard let maximumThumbnailHeight, thumbnail.size.height > maximumThumbnailHeight else { return thumbnail }
       return thumbnail.resized(to: NSSize(width: thumbnail.size.width, height: maximumThumbnailHeight))
     }
-    let groupActionCount = (item.item.group == nil ? 0 : 1) + (showsInlineMove ? 1 : 0)
+    let groupActionCount = isGroupSidebarMember || item.item.group == nil ? 1 : 2
     return ListItemView(
       id: item.id,
       selectionId: item.id,
@@ -103,7 +102,7 @@ struct HistoryItemView: View {
       selectionAppearance: selectionAppearance,
       showTitleWithImage: item.item.alias != nil || item.searchContext != nil,
       groupActionCount: groupActionCount,
-      isGroupSidebarMember: isGroupSidebarMember,
+      sidebarMember: isGroupSidebarMember ? item : nil,
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {
@@ -113,7 +112,7 @@ struct HistoryItemView: View {
             .font(.caption)
             .foregroundStyle(item.isSelected ? Color.white.opacity(0.85) : Color.secondary)
             .accessibilityIdentifier("history-search-context")
-        } else if isGroupSidebarMember, appState.navigator.leadHistoryItem?.id == item.id {
+        } else if isGroupSidebarMember, item.isSelected {
           MeasuredSidebarTitle(id: item.id, title: item.title).layoutPriority(1)
         } else {
           Text(verbatim: item.title).layoutPriority(isGroupSidebarMember || item.searchContext == nil ? 1 : 0)
@@ -143,6 +142,90 @@ struct HistoryItemView: View {
     }
     .accessibilityAction(named: Text("history_item_delete_action")) {
       appState.history.delete(item)
+    }
+  }
+}
+
+private struct GroupMemberRow<Content: View>: View {
+  @Environment(AppState.self) private var appState
+  @State private var showingDetails = false
+  @State private var editingContent = false
+  let item: HistoryItemDecorator
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    ZStack(alignment: Alignment(horizontal: .groupActionColumn, vertical: .center)) {
+      content()
+      if item.isSelected {
+        Menu {
+          actions
+        } label: {
+          Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: Popup.itemHeight, height: Popup.itemHeight)
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel(Text("group_member_actions"))
+        .accessibilityIdentifier("history-member-actions")
+        .help(Text("group_member_actions"))
+      }
+    }
+    .disabled(appState.renamingItem != nil)
+    .contextMenu { actions }
+    .popover(isPresented: $showingDetails) {
+      PreviewItemView(item: item)
+        .padding()
+        .frame(width: 360, height: 280)
+        .onDisappear { appState.isEditingItem = false }
+    }
+    .sheet(isPresented: $editingContent, onDismiss: { appState.isEditingItem = false }) {
+      ItemEditorView(for: item)
+    }
+  }
+
+  // Capture this row. The pointer may be over a different item when the menu closes.
+  @ViewBuilder private var actions: some View {
+    Button("group_details", systemImage: "info.circle") {
+      appState.isEditingItem = true
+      showingDetails = true
+    }
+    Button {
+      appState.history.togglePin(item)
+    } label: {
+      if item.isPinned {
+        Label("history_item_unpin_action", systemImage: "pin.slash")
+      } else {
+        Label("history_item_pin_action", systemImage: "pin")
+      }
+    }
+    Button("group_rename", systemImage: "pencil") { appState.startRenaming(item) }
+    Button {
+      appState.isEditingItem = true
+      editingContent = true
+    } label: {
+      Label { Text("EditItem", tableName: "PreviewItemView") } icon: {
+        Image(systemName: "pencil.and.list.clipboard")
+      }
+    }
+    .disabled(!item.canEditContent)
+    if let text = item.extractedImageText {
+      Button {
+        Clipboard.shared.copyInMaccy(text)
+      } label: {
+        Label { Text("CopyExtractedText", tableName: "PreviewItemView") } icon: {
+          Image(systemName: "text.viewfinder")
+        }
+      }
+    }
+    MoveToHistoryGroupMenu(item: item)
+    Divider()
+    Button(role: .destructive) {
+      appState.navigator.select(item: item)
+      appState.deleteSelection()
+    } label: {
+      Label("history_item_delete_action", systemImage: "trash")
     }
   }
 }

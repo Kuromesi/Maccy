@@ -1,6 +1,25 @@
 import Foundation
 import SwiftUI
 
+// Keep the open sidebar only while the pointer is crossing rows to reach it.
+struct PreviewPointerPath {
+  private var samples: [(point: NSPoint, time: TimeInterval)] = []
+  static let grace: TimeInterval = 0.065
+
+  mutating func record(_ point: NSPoint, at time: TimeInterval) {
+    samples.removeAll { time - $0.time > Self.grace }
+    samples.append((point, time))
+  }
+
+  func isHeading(toward side: SlideoutPlacement, from origin: NSPoint, to point: NSPoint, at time: TimeInterval) -> Bool {
+    guard let start = samples.first(where: { time - $0.time <= Self.grace })?.point else { return false }
+    let sign: CGFloat = side == .left ? -1 : 1
+    let distance = sign * (point.x - start.x)
+    return distance >= 10 && distance > abs(point.y - start.y)
+      && sign * (point.x - origin.x) > abs(point.y - origin.y)
+  }
+}
+
 @Observable
 class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_length
   private var history: History
@@ -29,15 +48,14 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     return group
   }
   @ObservationIgnored var lastMainRowPointer: NSPoint?
-  @ObservationIgnored var lastMemberRowPointer: NSPoint?
-  @ObservationIgnored var pendingMemberHover: UUID?
+  @ObservationIgnored var previewPath = PreviewPointerPath()
 
   var pointerIsHeadingToPreview: Bool {
     let preview = AppState.shared.preview
     guard preview.state.isOpen, let origin = lastMainRowPointer else { return false }
-    let point = NSEvent.mouseLocation
-    let towardPreview = preview.placement == .left ? origin.x - point.x : point.x - origin.x
-    return towardPreview > abs(point.y - origin.y)
+    return previewPath.isHeading(
+      toward: preview.placement, from: origin, to: NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime
+    )
   }
 
   private(set) var selectedGroup: HistoryGroup? {
@@ -60,8 +78,6 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
     didSet {
       guard oldValue?.id != leadHistoryItem?.id else { return }
       lastMainRowPointer = nil
-      lastMemberRowPointer = nil
-      pendingMemberHover = nil
 
       // Announce the visual selection change, keeping repeated navigation updates concise.
       if let item = leadHistoryItem {

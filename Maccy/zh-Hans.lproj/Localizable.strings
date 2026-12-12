@@ -22,6 +22,7 @@
 "group_name" = "分组名称";
 "group_create_and_move" = "创建并移动";
 "group_item_missing" = "这条记录已从历史中移除。请重新选择要移动的条目。";
+"group_member_actions" = "条目操作";
 "group_actions" = "分组操作";
 "group_new_help" = "新建分组 · ⌃⌘N";
 "group_create" = "创建分组";
