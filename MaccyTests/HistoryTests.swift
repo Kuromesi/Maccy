@@ -40,6 +40,17 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [second, first])
     }
 
+    @Test("The folder viewport uses whole rows and leaves room for recent copies")
+    func groupViewport() {
+      let row = Popup.itemHeight
+      #expect(Popup.groupViewportHeight(count: 0, availableHeight: 12 * row) == 0)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 2 * row) == row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 6 * row) == 2 * row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 12 * row) == 4 * row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 25 * row) == 8 * row)
+      #expect(Popup.groupViewportHeight(count: 3, availableHeight: 25 * row) == 3 * row)
+    }
+
     @Test("Folder members stay in the sidebar and recent shortcuts keep their order")
     func sidebarGroups() async throws {
       defer {

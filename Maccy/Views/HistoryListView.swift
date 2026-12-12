@@ -12,7 +12,6 @@ struct HistoryListView: View {
   @Default(.pinTo) private var pinTo
   @Default(.windowSize) private var windowSize
   @Default(.showFooter) private var showFooter
-  @State private var recentFooterHeight: CGFloat = 0
   @State private var hoveringSearchGroup = false
 
   private var pinnedItems: [HistoryItemDecorator] {
@@ -66,13 +65,10 @@ struct HistoryListView: View {
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
     let rows = appState.history.scrollRows
     let historyEmpty = rows.isEmpty
-    let hasGroups = !appState.history.isFiltered && !appState.history.groups.isEmpty
-    let recentIndex = hasGroups ? appState.history.firstRecentItem.flatMap { recent in
-      rows.firstIndex { $0.id == recent.id }
-    } : nil
+    // With only folders, only recent items, or search results, use the full scroll view.
+    let split = rows.firstIndex { $0.entry != nil } ?? 0
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
-    let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
     let panelHeight = appState.popup.preferredHeight(for: appState.popup.height)
 
@@ -100,64 +96,72 @@ struct HistoryListView: View {
     .padding(.top, topSeparatorVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)
 
-    ScrollView {
-      ScrollViewReader { proxy in
-        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionFooters) {
-          searchFeedback
-          if let recentIndex, recentIndex > 0 {
-            Section {
-              historyRows(rows, in: 0..<recentIndex, footerHeight: recentFooterHeight)
-            } footer: {
-              // Leave room for one folder, the divider and the thumbnail's native vertical insets.
-              let available = windowSize.height - appState.popup.fixedHeight - scrollTopPadding - scrollBottomPadding
-                - Popup.itemHeight - 2 * Popup.verticalSeparatorPadding - 1 - 2 * Popup.verticalPadding
-              VStack(alignment: .leading, spacing: 0) {
-                separator()
-                historyRow(rows, at: recentIndex, maximumThumbnailHeight: max(Popup.itemHeight, available))
+    ScrollViewReader { proxy in
+      GeometryReader { geometry in
+        // Use the saved ceiling for auto-sizing, and the live frame during a manual resize.
+        let budget = appState.preview.resizingMode == .none
+          ? windowSize.height - appState.popup.fixedHeight : geometry.size.height
+        let available = budget - topPadding - scrollBottomPadding - 2 * Popup.verticalSeparatorPadding - 1
+        let folderHeight = Popup.groupViewportHeight(count: split, availableHeight: available)
+        let thumbnailLimit = max(Popup.itemHeight, available - folderHeight) - 2 * Popup.verticalPadding
+        VStack(spacing: 0) {
+          VStack(spacing: 0) {
+            if split > 0 {
+              ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                  historyRows(rows, in: 0..<split)
+                }
               }
-              .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { recentFooterHeight = $0 }
-              .zIndex(1)
+              .scrollBounceBehavior(.basedOnSize)
+              .frame(height: folderHeight)
+              .padding(.top, topPadding)
+              .accessibilityIdentifier("history-groups-scroll-view")
+              separator()
             }
-            historyRows(rows, in: (recentIndex + 1)..<rows.count)
-          } else {
-            historyRows(rows, in: rows.indices)
           }
-        }
-        .padding(.top, scrollTopPadding)
-        .padding(.bottom, scrollBottomPadding)
-        .readHeight(appState, into: \.popup.listHeight)
-        .task(id: appState.navigator.scrollTarget) {
-          guard appState.navigator.scrollTarget != nil else { return }
+          .readHeight(appState, into: \.popup.groupListHeight)
 
-          try? await Task.sleep(for: .milliseconds(10))
-          guard !Task.isCancelled else { return }
-
-          if let selection = appState.navigator.scrollTarget {
-            let beforeRecent = rows.prefix(recentIndex ?? 0).contains { $0.id == selection }
-            proxy.scrollTo(selection, anchor: beforeRecent ? .center : nil)
-            appState.navigator.scrollTarget = nil
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+              searchFeedback
+              historyRows(rows, in: split..<rows.count, firstThumbnailLimit: split > 0 ? thumbnailLimit : nil)
+            }
+            .padding(.top, split > 0 ? 0 : topPadding)
+            .padding(.bottom, scrollBottomPadding)
+            .readHeight(appState, into: \.popup.listHeight)
           }
-        }
-        .onChange(of: scenePhase) {
-          if scenePhase == .active {
-            searchFocused = true
-            appState.navigator.isKeyboardNavigating = true
-            appState.navigator.selectInitialRow()
-            appState.preview.enableAutoOpen()
-            appState.preview.resetAutoOpenSuppression()
-            appState.preview.startAutoOpen()
-          } else {
-            modifierFlags.flags = []
-            appState.navigator.isKeyboardNavigating = true
-            appState.preview.cancelAutoOpen()
-          }
+          .contentMargins(.leading, 10, for: .scrollIndicators)
+          .contentMargins(.top, split > 0 ? 0 : topPadding, for: .scrollIndicators)
+          .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
+          .accessibilityIdentifier("history-scroll-view")
         }
       }
-      .contentMargins(.leading, 10, for: .scrollIndicators)
-      .contentMargins(.top, scrollTopPadding, for: .scrollIndicators)
-      .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
+      .task(id: appState.navigator.scrollTarget) {
+        guard let target = appState.navigator.scrollTarget else { return }
+        try? await Task.sleep(for: .milliseconds(10))
+        guard !Task.isCancelled else { return }
+        proxy.scrollTo(target)
+        // Initial selection highlights the latest copy while revealing the first folder.
+        if split > 0, target == rows.first?.id, appState.navigator.leadSelection == rows[split].id {
+          proxy.scrollTo(rows[split].id, anchor: .top)
+        }
+        appState.navigator.scrollTarget = nil
+      }
     }
-    .accessibilityIdentifier("history-scroll-view")
+    .onChange(of: scenePhase) {
+      if scenePhase == .active {
+        searchFocused = true
+        appState.navigator.isKeyboardNavigating = true
+        appState.navigator.selectInitialRow()
+        appState.preview.enableAutoOpen()
+        appState.preview.resetAutoOpenSuppression()
+        appState.preview.startAutoOpen()
+      } else {
+        modifierFlags.flags = []
+        appState.navigator.isKeyboardNavigating = true
+        appState.preview.cancelAutoOpen()
+      }
+    }
     .task(id: panelHeight) {
       appState.appDelegate?.panel.verticallyResize(to: panelHeight)
     }
@@ -209,21 +213,10 @@ struct HistoryListView: View {
   }
 
   private func historyRows(
-    _ rows: [HistoryRow], in range: Range<Int>, footerHeight: CGFloat? = nil
+    _ rows: [HistoryRow], in range: Range<Int>, firstThumbnailLimit: CGFloat? = nil
   ) -> some View {
     EnumeratedForEach(data: rows[range]) { _, offset in
-      let row = historyRow(rows, at: range.lowerBound + offset)
-      if let footerHeight {
-        // Mask only the pixels that would scroll behind the pinned recent item; keep the window's glass visible.
-        row.mask {
-          GeometryReader { geometry in
-            let bottom = (geometry.bounds(of: .scrollView)?.maxY ?? .infinity) - footerHeight
-            Rectangle().frame(height: max(0, min(geometry.size.height, bottom)))
-          }
-        }
-      } else {
-        row
-      }
+      historyRow(rows, at: range.lowerBound + offset, maximumThumbnailHeight: offset == 0 ? firstThumbnailLimit : nil)
     }
   }
 
