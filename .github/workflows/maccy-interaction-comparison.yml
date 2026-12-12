@@ -1,4 +1,4 @@
-name: Maccy 90 native hover and row menu
+name: Maccy 90 copy and rename round trip on macOS 27
 on:
   push:
     branches: [test/responsive-groups-90]
@@ -10,17 +10,17 @@ jobs:
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
-      - name: Exercise native mouse hover, preview and menu
+      - name: Move a clipboard entry, rename it, search and verify the pasted original
         run: |
           set -euo pipefail
           sw_vers
           xcodebuild -version
-          python3 .github/interaction-comparison/fixture.py
+          python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
           xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/hover" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
-            -only-testing:MaccyUITests/GroupHoverTimingQA/testHoverAndMemberMenu test
+            -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test
       - name: Export screenshots
         if: always()
         run: |
@@ -30,6 +30,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-hover-90
+          name: Maccy-roundtrip-90
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
