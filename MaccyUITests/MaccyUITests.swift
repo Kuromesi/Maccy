@@ -219,16 +219,20 @@ class MaccyUITests: XCTestCase {
       let latest = recents.descendants(matching:.any).matching(identifier:"copy-history-item").firstMatch
       XCTAssertTrue(latest.isHittable,app.debugDescription)
       let y = latest.frame.midY
-      folders.scroll(byDeltaX: 0, deltaY: -96)
+      folders.scroll(byDeltaX: 0, deltaY: -folders.frame.height)
       usleep(300000)
+      let nextPage = folders.buttons[size == 488 ? "05 设计素材" : "03 文本模板"].firstMatch
+      XCTAssertEqual(nextPage.frame.minY, folders.frame.minY, accuracy: 1)
+      XCTAssertEqual(latest.frame.midY,y,accuracy:1)
+      hover(nextPage)
       let moved = XCTAttachment(screenshot:panel.screenshot())
       moved.name = "Scrolled-\(size)"
       moved.lifetime = .keepAlways
       add(moved)
       XCTAssertEqual(latest.frame.midY,y,accuracy:1)
-      let fifth = folders.buttons["05 设计素材"].firstMatch
-      print("Maccy scrolled: \(size), fifth folder \(fifth.frame), recent before \(y) after \(latest.frame.midY)")
-      XCTAssertEqual(fifth.frame.minY, folders.frame.minY, accuracy: 1)
+      print("Maccy scrolled: \(size), first visible \(nextPage.label) \(nextPage.frame), recent before \(y) after \(latest.frame.midY)")
+      XCTAssertTrue(nextPage.isSelected)
+      XCTAssertTrue(items[size == 488 ? "设计素材 · 1" : "文本模板 · 1"].isHittable, app.debugDescription)
       app.typeKey(.escape, modifierFlags: [])
       XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
       app.terminate()
