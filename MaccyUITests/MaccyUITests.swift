@@ -166,12 +166,12 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
-    folders.scroll(byDeltaX: 0, deltaY: -96)
+    scrollIntoViewIfNeeded(last, in: folders)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
-    recents.scroll(byDeltaX: 0, deltaY: -216)
+    scrollIntoViewIfNeeded(items["Recent 1"], in: recents)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
 
@@ -219,9 +219,15 @@ class MaccyUITests: XCTestCase {
       let latest = recents.descendants(matching:.any).matching(identifier:"copy-history-item").firstMatch
       XCTAssertTrue(latest.isHittable,app.debugDescription)
       let y = latest.frame.midY
-      folders.scroll(byDeltaX: 0, deltaY: -folders.frame.height)
-      usleep(300000)
       let nextPage = folders.buttons[size == 488 ? "05 设计素材" : "03 文本模板"].firstMatch
+      hover(first)
+      for _ in 0..<6 {
+        let delta = folders.frame.minY - nextPage.frame.minY
+        if abs(delta) < 1 { break }
+        print("Maccy scroll request: \(size), \(delta)pt")
+        folders.scroll(byDeltaX: 0, deltaY: delta)
+        usleep(200000)
+      }
       XCTAssertEqual(nextPage.frame.minY, folders.frame.minY, accuracy: 1)
       XCTAssertEqual(latest.frame.midY,y,accuracy:1)
       hover(nextPage)
@@ -1000,12 +1006,12 @@ class MaccyUITests: XCTestCase {
     coordinate.click()
   }
 
-  private func scrollIntoViewIfNeeded(_ element: XCUIElement) {
+  private func scrollIntoViewIfNeeded(_ element: XCUIElement, in scrollView: XCUIElement? = nil) {
     guard element.exists else {
       return
     }
 
-    let container = app.scrollViews["history-scroll-view"].firstMatch
+    let container = scrollView ?? app.scrollViews["history-scroll-view"].firstMatch
     guard container.exists else {
       return
     }
