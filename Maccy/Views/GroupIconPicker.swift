@@ -1,9 +1,11 @@
 import SwiftUI
 
 private extension Color {
-  init(groupTint rgb: Int) {
-    self.init(.sRGB, red: Double(rgb >> 16 & 255) / 255,
-              green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
+  init(groupTint rgb: Int, onLightBackground: Bool = false) {
+    // Keep the original swatch, but give light glyphs enough contrast on white.
+    let scale = (onLightBackground ? 0.66 : 1.0) / 255
+    self.init(.sRGB, red: Double(rgb >> 16 & 255) * scale,
+              green: Double(rgb >> 8 & 255) * scale, blue: Double(rgb & 255) * scale)
   }
 }
 
@@ -14,18 +16,18 @@ struct GroupIconView: View {
   var selected = false
 
   var body: some View {
+    let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
     Group {
       if let glyph = icon.glyph, icon.isEmoji {
         Text(verbatim: glyph).font(.system(size: 14)).fixedSize()
-      } else if let tint = icon.tint, icon.glyph == "circle.fill" {
-        Circle().fill(Color(groupTint: tint))
+      } else if icon.glyph == "circle.fill" {
+        Circle().fill(tint)
           .overlay(Circle().strokeBorder(.white.opacity(selected ? 0.85 : 0.25), lineWidth: 0.75))
           .frame(width: 10, height: 10)
       } else {
         Image(systemName: icon.glyph ?? (browsing || icon.tint != nil ? "folder.fill" : "folder"))
           .resizable().scaledToFit().frame(width: 15, height: 14)
-          .foregroundStyle(selected ? .white : icon.tint.map(Color.init(groupTint:)) ?? .primary)
-          .shadow(color: .black.opacity(!selected && icon.tint != nil && colorScheme == .light ? 0.35 : 0), radius: 0.6)
+          .foregroundStyle(selected ? .white : tint)
       }
     }
     .frame(width: 17, height: 17)
@@ -49,6 +51,8 @@ struct GroupIconPicker: View {
   ]
   private let columns = Array(repeating: GridItem(.fixed(30), spacing: 6), count: 8)
   private let name: String
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dismiss) private var dismiss
   @Binding private var icon: GroupIcon
   @State private var tab: Tab
   @State private var customEmoji = ""
@@ -76,6 +80,15 @@ struct GroupIconPicker: View {
         .fixedSize()
         .disabled(icon == GroupIcon())
         .accessibilityIdentifier("group-icon-reset")
+        Button { dismiss() } label: {
+          Image(systemName: "xmark.circle.fill")
+            .symbolRenderingMode(.hierarchical)
+            .font(.system(size: 15)).foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel(Text("group_done"))
+        .accessibilityIdentifier("group-icon-close")
       }
       Picker("group_icon", selection: $tab) {
         Text("group_icon_folder").tag(Tab.folder)
@@ -89,9 +102,9 @@ struct GroupIconPicker: View {
         emojiChoices
       } else {
         if tab == .symbol {
+          let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
           LazyVGrid(columns: columns, spacing: 6) {
             ForEach(Self.symbols, id: \.self) { symbol in
-              let tint = icon.tint.map(Color.init(groupTint:)) ?? .primary
               tile(selected: icon.glyph == symbol, tint: tint) {
                 icon = GroupIcon(glyph: symbol, tint: icon.tint)
               } label: {
@@ -109,6 +122,7 @@ struct GroupIconPicker: View {
     }
     .frame(width: 282)
     .padding(14)
+    .onExitCommand { dismiss() }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("group-icon-picker")
   }
@@ -117,8 +131,8 @@ struct GroupIconPicker: View {
     LazyVGrid(columns: columns, spacing: 6) {
       ForEach(Self.palette, id: \.rgb) { entry in
         let color = Color(groupTint: entry.rgb)
-        let selected = icon.tint == entry.rgb && (tab == .folder) == (icon.glyph == nil)
-        tile(selected: selected, tint: color) {
+        let selected = icon.tint == entry.rgb
+        tile(selected: selected, tint: Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light)) {
           let glyph = icon.isEmoji ? nil : icon.glyph
           icon = GroupIcon(glyph: tab == .folder ? nil : glyph ?? "circle.fill", tint: entry.rgb)
         } label: {

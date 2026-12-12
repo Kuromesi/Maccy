@@ -146,10 +146,12 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(mint.waitForExistence(timeout: 3), app.debugDescription)
     mint.click()
     XCTAssertTrue(mint.isSelected)
-    app.typeKey(.escape, modifierFlags: [])
+    let close = app.buttons["group-icon-close"].firstMatch
+    close.click()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3))
     app.buttons["history-group-save"].firstMatch.click()
     let folder = app.buttons["history-group-row"].firstMatch
-    XCTAssertTrue(folder.waitForExistence(timeout: 4))
+    XCTAssertTrue(folder.waitForExistence(timeout: 4), app.debugDescription)
     folder.rightClick()
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
@@ -162,17 +164,19 @@ class MaccyUITests: XCTestCase {
     bulb.click()
     XCTAssertTrue(bulb.isSelected)
     app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
     hover(folder)
     app.menuButtons["history-group-actions"].firstMatch.click()
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(bulb.waitForExistence(timeout: 3))
     XCTAssertTrue(bulb.isSelected)
-    let reset = app.buttons["group-icon-reset"].firstMatch
+    let reset = app.descendants(matching: .any)["group-icon-reset"].firstMatch
     reset.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     XCTAssertFalse(mint.isSelected)
     XCTAssertFalse(reset.isEnabled)
-    app.typeKey(.escape, modifierFlags: [])
+    close.click()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3))
     XCTAssertTrue(folder.exists)
   }
 
@@ -214,9 +218,10 @@ class MaccyUITests: XCTestCase {
     let title = app.textFields["history-item-title"]
     assertExists(title)
     XCTAssertEqual(title.value as? String, copy2)
-    app.typeKey("a", modifierFlags: .command)
-    app.typeText("Saved command")
-    app.typeKey(.return, modifierFlags: [])
+    title.typeKey("a", modifierFlags: .command)
+    title.typeText("Saved command")
+    XCTAssertEqual(title.value as? String, "Saved command")
+    title.typeKey(.return, modifierFlags: [])
     let renamed = items["Saved command"]
     assertExists(renamed)
 
