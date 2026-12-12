@@ -53,6 +53,7 @@ class Popup {
   }
 
   private var eventsMonitor: Any?
+  @ObservationIgnored var dismissGroupIconPicker: (() -> Void)?
 
   private var state: PopupState = .toggle
 
@@ -123,6 +124,12 @@ class Popup {
   }
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
+    // A popover without a text field leaves keyboard focus in the floating panel.
+    if event.type == .keyDown, let dismissGroupIconPicker, KeyChord(event) == .close,
+       NSApp.characterPickerWindow == nil {
+      dismissGroupIconPicker()
+      return nil
+    }
     guard !AppState.shared.editingText else { return event }
 
     switch event.type {

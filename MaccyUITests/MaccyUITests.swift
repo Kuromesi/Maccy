@@ -156,6 +156,11 @@ class MaccyUITests: XCTestCase {
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     XCTAssertTrue(mint.isSelected)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
+    folder.rightClick()
+    app.menuItems["Change Icon…"].firstMatch.click()
+    XCTAssertTrue(mint.waitForExistence(timeout: 3))
     app.descendants(matching: .any)["Symbol"].firstMatch.click()
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
     XCTAssertTrue(mint.isSelected)
@@ -222,8 +227,9 @@ class MaccyUITests: XCTestCase {
     title.typeText("Saved command")
     XCTAssertEqual(title.value as? String, "Saved command")
     title.typeKey(.return, modifierFlags: [])
+    XCTAssertTrue(title.waitForNonExistence(timeout: 4), app.debugDescription)
     let renamed = items["Saved command"]
-    assertExists(renamed)
+    XCTAssertTrue(renamed.waitForExistence(timeout: 4), app.debugDescription)
 
     renamed.rightClick()
     app.menuItems["Rename…"].firstMatch.click()

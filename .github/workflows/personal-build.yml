@@ -24,7 +24,7 @@ jobs:
           lipo "$RUNNER_TEMP/Maccy Personal.app/Contents/MacOS/Maccy" -verify_arch arm64
           codesign --verify --deep --strict "$RUNNER_TEMP/Maccy Personal.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/Maccy Personal.app" "$RUNNER_TEMP/Maccy-Personal-arm64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Maccy-Personal-arm64
           path: ${{ runner.temp }}/Maccy-Personal-arm64.zip
@@ -59,12 +59,17 @@ jobs:
 
           grep -F 'One complete emoji is accepted as a group icon" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'Group icons follow their folder across moves and renames" passed' "$RUNNER_TEMP/focused.log"
+  interaction:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
       - name: Test group icon picker, reset and copy by alias
         shell: bash
         run: |
           set -euo pipefail
           python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 150 -only-testing:MaccyUITests/MaccyUITests/testCustomGroupIcon -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test | tee "$RUNNER_TEMP/ui.log"
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 90 -only-testing:MaccyUITests/MaccyUITests/testCustomGroupIcon -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test | tee "$RUNNER_TEMP/ui.log"
           grep -F 'testCustomGroupIcon' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
           grep -F 'testSidebarGroupAndRename' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
       - name: Export test screenshots
@@ -73,7 +78,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/Groups.xcresult/Info.plist" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Groups.xcresult" --output-path "$RUNNER_TEMP/screenshots"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: Maccy-group-icons-qa
