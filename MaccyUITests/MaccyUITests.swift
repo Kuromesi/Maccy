@@ -201,6 +201,25 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals("Recent 8")
   }
 
+  func testStationaryWheelKeepsKeyboardSelection() async throws {
+    continueAfterFailure = false
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let first = items[copy1]
+    let second = items[copy2]
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    hover(first)
+    app.typeKey(.downArrow, modifierFlags: [])
+    XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
+    let origin = first.frame.origin
+    first.scroll(byDeltaX: 0, deltaY: 3)
+    XCTAssertEqual(first.frame.minY, origin.y, accuracy: 1)
+    app.typeKey(.return, modifierFlags: [])
+    assertPasteboardStringEquals(copy2)
+  }
+
   func testRecentScrollSelection() async throws {
     continueAfterFailure = false
     app.launchArguments += compactWindowArguments
@@ -275,11 +294,17 @@ class MaccyUITests: XCTestCase {
     headerIcon.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     let anchor = close.frame.origin
-    app.descendants(matching: .any)["Symbol"].firstMatch.click()
+    let symbol = app.buttons["Symbol"].firstMatch
+    let emoji = app.buttons["Emoji"].firstMatch
+    symbol.click()
+    XCTAssertTrue(symbol.isSelected)
+    XCTAssertFalse(emoji.isSelected)
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(mint.isSelected)
-    app.descendants(matching: .any)["Emoji"].firstMatch.click()
+    emoji.click()
+    XCTAssertTrue(emoji.isSelected)
+    XCTAssertFalse(symbol.isSelected)
     let bulb = app.buttons["group-emoji-💡"].firstMatch
     bulb.click()
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)

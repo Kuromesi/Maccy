@@ -61,15 +61,52 @@ extension SharedStateTests {
       #expect(other.rowTitle == "Second")
     }
 
+    @Test("A match after the first 500 characters stays visible without changing the title")
+    func longTitleMatch() throws {
+      let text = String(repeating: "A", count: 600) + "订单号"
+      let entry = HistoryItemDecorator(historyItem(text))
+      let range = try #require(entry.title.range(of: "订单号"))
+      entry.highlight("订单号", [range])
+      let result = try #require(entry.attributedTitle)
+      #expect(String(result.characters).hasSuffix("订单号"))
+      #expect(entry.title == text)
+      #expect(entry.previewText.string == text)
+    }
+
+    @Test("A stationary wheel preserves keyboard selection and old momentum cannot take it back")
+    func recentScrollInput() {
+      var scroll = RecentScroll()
+      let point = CGPoint(x: 25, y: 50)
+      let stationary = scroll.track(at: point, contentY: 0, momentum: false)
+      let unchanged = scroll.finish(contentY: 0, interrupted: true)
+      #expect(stationary && unchanged == nil)
+      for chord in [KeyChord.selectCurrentItem, .deleteCurrentItem, .pinOrUnpin, .renameItem, .moveToNext] {
+        let first = scroll.track(at: point, contentY: 0, momentum: false)
+        let next = scroll.track(at: point, contentY: -24, momentum: true)
+        let target = scroll.finish(contentY: -24, interrupted: true)
+        #expect(chord.usesCurrentSelection && first && next && target == point)
+        let momentum = scroll.track(at: point, contentY: -48, momentum: true)
+        #expect(!momentum)
+      }
+      #expect(!KeyChord.close.usesCurrentSelection)
+      let fresh = scroll.track(at: point, contentY: -48, momentum: false)
+      let end = scroll.finish(contentY: -72, interrupted: false)
+      #expect(fresh && end == point)
+    }
+
     @Test("The folder viewport uses whole rows and leaves room for recent copies")
     func groupViewport() {
       let row = Popup.itemHeight
-      #expect(Popup.groupViewportHeight(count: 0, availableHeight: 12 * row) == 0)
-      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 2 * row) == row)
-      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 6 * row) == 2 * row)
-      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 12 * row) == 4 * row)
-      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 25 * row) == 8 * row)
-      #expect(Popup.groupViewportHeight(count: 3, availableHeight: 25 * row) == 3 * row)
+      let full = 30 * row
+      #expect(Popup.groupViewportHeight(count: 0, availableHeight: 12 * row, recentHeight: full) == 0)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 2 * row, recentHeight: full) == row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 6 * row, recentHeight: full) == 2 * row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 12 * row, recentHeight: full) == 4 * row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 25 * row, recentHeight: full) == 8 * row)
+      #expect(Popup.groupViewportHeight(count: 3, availableHeight: 25 * row, recentHeight: full) == 3 * row)
+      #expect(Popup.groupViewportHeight(count: 8, availableHeight: 12 * row, recentHeight: row) == 8 * row)
+      #expect(Popup.groupViewportHeight(count: 30, availableHeight: 12 * row, recentHeight: 3 * row) == 9 * row)
+      #expect(Popup.groupViewportHeight(count: 8, availableHeight: 5 * row, recentHeight: 2.5 * row) == 2 * row)
     }
 
     @Test("Folder members stay in the sidebar and recent shortcuts keep their order")

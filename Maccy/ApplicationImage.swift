@@ -9,10 +9,18 @@ class ApplicationImage {
   private static let retryInterval: TimeInterval = 60 * 60
 
   let bundleIdentifier: String?
-  // ApplicationImageCache shares this lookup across all rows from the same app.
-  private(set) lazy var name: String? = bundleIdentifier.flatMap {
-    NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.deletingPathExtension().lastPathComponent
+  // Share one lookup for names and icons, including a bounded retry for missing apps.
+  private var resolvedApp: (url: URL, name: String)?
+  private var application: (url: URL, name: String)? {
+    guard let bundleIdentifier else { return nil }
+    if let lastChecked, Date().timeIntervalSince(lastChecked) < Self.retryInterval { return resolvedApp }
+    lastChecked = .now
+    resolvedApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier).map {
+      ($0, $0.deletingPathExtension().lastPathComponent)
+    }
+    return resolvedApp
   }
+  var name: String? { application?.name }
   private var image: NSImage?
   private var lastChecked: Date?
   private var eventSource: (any DispatchSourceFileSystemObject)?
@@ -23,25 +31,11 @@ class ApplicationImage {
   }
 
   var nsImage: NSImage {
-    guard let bundleIdentifier else {
-      return Self.fallbackImage
-    }
-
     if let image {
       return image
     }
 
-    // The image has been queried before but since the application has been deleted.
-    // Check from time to time if the application has returned.
-    if let lastChecked,
-      Date().timeIntervalSince(lastChecked) < Self.retryInterval {
-      return Self.fallbackImage
-    }
-    lastChecked = .now
-
-    if let appURL = NSWorkspace.shared.urlForApplication(
-      withBundleIdentifier: bundleIdentifier
-    ) {
+    if let appURL = application?.url {
       let img = NSWorkspace.shared.icon(forFile: appURL.path)
       image = img
 
@@ -53,17 +47,16 @@ class ApplicationImage {
       } else if descriptor > 0 {
         let source = DispatchSource.makeFileSystemObjectSource(
           fileDescriptor: descriptor,
-          eventMask: [.write, .delete],
+          eventMask: [.write, .delete, .rename],
           queue: .main
         )
         eventSource = source
         source.setEventHandler {
           let event = source.data
-          if event.contains(.delete) {
-            // File was deleted.
-            print("Deleted", appURL.path)
+          if event.contains(.delete) || event.contains(.rename) {
             source.cancel()
             self.image = nil
+            self.resolvedApp = nil
             self.lastChecked = nil
           } else if event.contains(.write) {
             // File was modified. Fetch new icon

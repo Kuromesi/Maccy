@@ -216,7 +216,15 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     searchContext = nil
     attributedTitle = nil
     guard !query.isEmpty else { return }
-    if field == .title {
+    if field == .title, let match = ranges.first, match.upperBound > title.prefix(500).endIndex {
+      // Preserve the matched text instead of clipping it off the end of a long title.
+      let start = title.index(match.lowerBound, offsetBy: -8, limitedBy: title.startIndex) ?? title.startIndex
+      let end = title.index(match.upperBound, offsetBy: 8, limitedBy: title.endIndex) ?? title.endIndex
+      var snippet = highlighted(title[start..<end], ranges: ranges)
+      if start > title.startIndex { snippet = AttributedString("…") + snippet }
+      if end < title.endIndex { snippet += AttributedString("…") }
+      attributedTitle = snippet
+    } else if field == .title {
       attributedTitle = highlighted(title.prefix(500), ranges: ranges)
     } else if let match = ranges.first {
       let isGroup = field == .group

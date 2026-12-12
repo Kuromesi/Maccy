@@ -30,13 +30,8 @@ struct KeyHandlingView<Content: View>: View {
 
         let chord = KeyChord(NSApp.currentEvent)
         // Navigation and edits must use the same results as a quick Return.
-        switch chord {
-        case .deleteCurrentItem, .pinOrUnpin, .renameItem,
-             .moveToNext, .moveToLast, .moveToPrevious, .moveToFirst, .moveLeft, .moveRight,
-             .extendToNext, .extendToLast, .extendToPrevious, .extendToFirst:
+        if chord.usesCurrentSelection {
           appState.history.searchThrottler.flush()
-        default:
-          break
         }
 
         switch chord {

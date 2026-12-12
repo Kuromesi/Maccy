@@ -16,6 +16,27 @@ enum PopupState {
   case opening
 }
 
+// A wheel event alone doesn't imply that a different row moved under the pointer.
+struct RecentScroll {
+  private var startY: CGFloat = 0
+  private var point: CGPoint?
+  private var ignoreMomentum = false
+
+  mutating func track(at location: CGPoint, contentY: CGFloat, momentum: Bool) -> Bool {
+    if momentum && ignoreMomentum { return false }
+    ignoreMomentum = false
+    if point == nil { startY = contentY }
+    point = location
+    return true
+  }
+
+  mutating func finish(contentY: CGFloat, interrupted: Bool) -> CGPoint? {
+    if interrupted { ignoreMomentum = true }
+    defer { point = nil }
+    return contentY == startY ? nil : point
+  }
+}
+
 @Observable
 class Popup {
   static let verticalSeparatorPadding = 6.0
@@ -49,8 +70,9 @@ class Popup {
   var fixedHeight: CGFloat { headerHeight + extraTopHeight + extraBottomHeight + footerHeight }
   var height: CGFloat { (fixedHeight + groupListHeight + listHeight).rounded(.up) }
 
-  static func groupViewportHeight(count: Int, availableHeight: CGFloat) -> CGFloat {
-    let slots = max(1, (availableHeight / (3 * itemHeight)).rounded(.down))
+  static func groupViewportHeight(count: Int, availableHeight: CGFloat, recentHeight: CGFloat) -> CGFloat {
+    let spare = availableHeight - max(itemHeight, recentHeight)
+    let slots = max(1, (max(availableHeight / 3, spare) / itemHeight).rounded(.down))
     return min(CGFloat(count), slots) * itemHeight
   }
 
@@ -64,35 +86,25 @@ class Popup {
   @ObservationIgnored var dismissGroupIconPicker: (() -> Void)?
   @ObservationIgnored var recentViewport = CGRect.zero
   @ObservationIgnored var recentContentOrigin = CGPoint.zero
-  @ObservationIgnored private var wheelPoint: CGPoint?
+  @ObservationIgnored private var recentScroll = RecentScroll()
   @ObservationIgnored private var pendingScroll: DispatchWorkItem?
-  let recentScrollEnded = PassthroughSubject<CGPoint, Never>()
+  @ObservationIgnored var recentHit: HistoryItemDecorator?
+  let locateRecentRow = PassthroughSubject<CGPoint, Never>()
   var isScrollingRecents: Bool { pendingScroll != nil }
 
   private var state: PopupState = .toggle
 
   init() {
     KeyboardShortcuts.onKeyDown(for: .popup, action: handleFirstKeyDown)
-    initEventsMonitor()
-  }
-
-  isolated deinit {
-      deinitEventsMonitor()
-  }
-
-  func initEventsMonitor() {
-    guard eventsMonitor == nil else { return }
-
+    // Menu-bar opens need the same pointer handling even without a global shortcut.
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
       matching: [.flagsChanged, .keyDown, .scrollWheel, .mouseMoved, .leftMouseDown, .rightMouseDown],
       handler: handleEvent
     )
   }
 
-  func deinitEventsMonitor() {
-    guard let eventsMonitor else { return }
-
-    NSEvent.removeMonitor(eventsMonitor)
+  isolated deinit {
+    if let eventsMonitor { NSEvent.removeMonitor(eventsMonitor) }
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
@@ -143,20 +155,18 @@ class Popup {
       if isScrollingRecents, event.deltaX != 0 || event.deltaY != 0 { cancelRecentScroll() }
       return event
     }
-    if isScrollingRecents {
-      switch event.type {
-      case .keyDown:
-        // Return may arrive before the last wheel event has settled.
-        if KeyChord(event) == .selectCurrentItem {
-          finishRecentScroll()
-        } else {
-          cancelRecentScroll()
-        }
-      case .leftMouseDown, .rightMouseDown:
+    switch event.type {
+    case .keyDown:
+      if isScrollingRecents, KeyChord(event).usesCurrentSelection {
+        // Never apply an action to a previous, off-screen row when the pointer is in a gap.
+        guard finishRecentScroll(interrupted: true) else { return nil }
+      } else {
         cancelRecentScroll()
-      default:
-        break
       }
+    case .leftMouseDown, .rightMouseDown:
+      cancelRecentScroll()
+    default:
+      break
     }
     // A popover without a text field leaves keyboard focus in the floating panel.
     if event.type == .keyDown, let dismissGroupIconPicker, KeyChord(event) == .close,
@@ -168,12 +178,13 @@ class Popup {
 
     switch event.type {
     case .scrollWheel:
-      if let panel = AppState.shared.appDelegate?.panel, event.window === panel {
+      if event.scrollingDeltaY != 0, let panel = AppState.shared.appDelegate?.panel, event.window === panel {
         let location = event.locationInWindow
         let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
         if recentViewport.contains(point) {
-          wheelPoint = point
-          recentContentMoved()
+          guard recentScroll.track(at: point, contentY: recentContentOrigin.y, momentum: !event.momentumPhase.isEmpty)
+          else { return nil }
+          scheduleRecentSelection()
         } else {
           cancelRecentScroll()
         }
@@ -190,9 +201,12 @@ class Popup {
 
   // A page-sized wheel input can keep moving the content after the last event.
   func recentContentMoved() {
-    guard wheelPoint != nil else { return }
+    if isScrollingRecents { scheduleRecentSelection() }
+  }
+
+  private func scheduleRecentSelection() {
     pendingScroll?.cancel()
-    let work = DispatchWorkItem { [weak self] in self?.finishRecentScroll() }
+    let work = DispatchWorkItem { [weak self] in self?.finishRecentScroll(interrupted: false) }
     pendingScroll = work
     DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(55), execute: work)
   }
@@ -200,18 +214,27 @@ class Popup {
   private func cancelRecentScroll() {
     pendingScroll?.cancel()
     pendingScroll = nil
-    wheelPoint = nil
+    _ = recentScroll.finish(contentY: recentContentOrigin.y, interrupted: true)
   }
 
-  private func finishRecentScroll() {
-    guard let point = wheelPoint else { return }
-    cancelRecentScroll()
+  @discardableResult
+  private func finishRecentScroll(interrupted: Bool) -> Bool {
+    pendingScroll?.cancel()
+    pendingScroll = nil
+    guard let point = recentScroll.finish(contentY: recentContentOrigin.y, interrupted: interrupted) else { return true }
     let state = AppState.shared
-    guard !isClosed(), !state.editingText,
-          !state.navigator.isDragAndDropInProgress, !state.navigator.isMultiSelectInProgress else { return }
-    if recentViewport.contains(point) {
-      recentScrollEnded.send(CGPoint(x: point.x - recentContentOrigin.x, y: point.y - recentContentOrigin.y))
-    }
+    let navigator = state.navigator
+    guard !isClosed(), !state.editingText, !navigator.isDragAndDropInProgress,
+          !navigator.isMultiSelectInProgress else { return true }
+    guard recentViewport.contains(point) else { return false }
+    locateRecentRow.send(CGPoint(x: point.x - recentContentOrigin.x, y: point.y - recentContentOrigin.y))
+    guard let item = recentHit else { return false }
+    recentHit = nil
+    navigator.hoverSelectionWhileKeyboardNavigating = nil
+    navigator.isKeyboardNavigating = false
+    if navigator.leadSelection != item.id { navigator.selectWithoutScrolling(item: item) }
+    navigator.lastMainRowPointer = NSEvent.mouseLocation
+    return true
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {

@@ -228,11 +228,11 @@ struct HistoryGroupEditView: View {
   @State private var choosingIcon = false
   @FocusState private var isNameFocused: Bool
   let action: HistoryGroupEdit.Action
-  let onCreated: (HistoryGroup, HistoryItemDecorator?) -> Void
+  let onSaved: (HistoryGroup, HistoryItemDecorator?) -> Void
 
-  init(action: HistoryGroupEdit.Action, onCreated: @escaping (HistoryGroup, HistoryItemDecorator?) -> Void) {
+  init(action: HistoryGroupEdit.Action, onSaved: @escaping (HistoryGroup, HistoryItemDecorator?) -> Void) {
     self.action = action
-    self.onCreated = onCreated
+    self.onSaved = onSaved
     _name = State(initialValue: action.renameTarget?.name ?? "")
     _icon = State(initialValue: action.renameTarget?.icon ?? GroupIcon())
   }
@@ -304,12 +304,13 @@ struct HistoryGroupEditView: View {
       case .create(let item):
         if let item {
           try appState.history.move(item, toGroupNamed: groupName, newGroupIcon: icon)
-          if let group = item.item.group { onCreated(group, item) }
+          if let group = item.item.group { onSaved(group, item) }
         } else {
-          onCreated(try appState.history.createGroup(named: groupName, icon: icon), nil)
+          onSaved(try appState.history.createGroup(named: groupName, icon: icon), nil)
         }
       case .rename(let group):
         try appState.history.renameGroup(group, to: groupName, icon: icon)
+        onSaved(group, nil)
       case .dissolve(let group):
         try appState.history.dissolveGroup(group)
       }

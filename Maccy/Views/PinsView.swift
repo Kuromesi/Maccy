@@ -1,3 +1,4 @@
+import Defaults
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,6 +10,8 @@ struct PinsView: View {
   @Environment(AppState.self) private var appState
 
   var items: [HistoryItemDecorator]
+  @Default(.windowSize) private var windowSize
+  @State private var contentHeight: CGFloat = 0
   @State private var draggedItems: [HistoryItemDecorator] = []
 
   private var isDragAndDropEnabled: Bool {
@@ -16,6 +19,24 @@ struct PinsView: View {
   }
 
   var body: some View {
+    let popup = appState.popup
+    let available = windowSize.height - popup.headerHeight - popup.footerHeight - 2 * Popup.verticalSeparatorPadding - 1
+    let limit = max(Popup.itemHeight, min(available / 2, available - 3 * Popup.itemHeight - 1))
+    ScrollViewReader { proxy in
+      ScrollView {
+        rows(thumbnailLimit: limit - 2 * Popup.verticalPadding)
+          .readHeight($contentHeight)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(height: min(limit, max(contentHeight, CGFloat(items.count) * Popup.itemHeight)))
+      .accessibilityIdentifier("history-pins-scroll-view")
+      .onChange(of: appState.navigator.scrollTarget) { _, target in
+        if let target, items.contains(where: { $0.id == target }) { proxy.scrollTo(target) }
+      }
+    }
+  }
+
+  private func rows(thumbnailLimit: CGFloat) -> some View {
     LazyVStack(spacing: 0) {
       if isDragAndDropEnabled {
         MultipleSelectionListView(items: items) { prev, item, next, index in
@@ -23,7 +44,8 @@ struct PinsView: View {
             item: item,
             previous: prev,
             next: next,
-            index: index
+            index: index,
+            maximumThumbnailHeight: thumbnailLimit
           )
           .draggableItem(item)
         }
@@ -59,7 +81,8 @@ struct PinsView: View {
             item: item,
             previous: prev,
             next: next,
-            index: index
+            index: index,
+            maximumThumbnailHeight: thumbnailLimit
           )
         }
       }
