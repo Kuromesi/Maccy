@@ -13,6 +13,7 @@ struct HistoryListView: View {
   @Default(.windowSize) private var windowSize
   @Default(.showFooter) private var showFooter
   @State private var recentFooterHeight: CGFloat = 0
+  @State private var hoveringSearchGroup = false
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.visiblePins
@@ -102,6 +103,7 @@ struct HistoryListView: View {
     ScrollView {
       ScrollViewReader { proxy in
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionFooters) {
+          searchFeedback
           if let recentIndex, recentIndex > 0 {
             Section {
               historyRows(rows, in: 0..<recentIndex, footerHeight: recentFooterHeight)
@@ -171,6 +173,39 @@ struct HistoryListView: View {
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
     .readHeight(appState, into: \.popup.extraBottomHeight)
+  }
+
+  @ViewBuilder
+  private var searchFeedback: some View {
+    // Opening the folder is separate from Return, which still copies the first result.
+    if let group = appState.history.matchingGroup {
+      Button {
+        appState.history.revealGroup(group, selecting: nil)
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "folder")
+          Text(verbatim: group.name).lineLimit(1).truncationMode(.middle)
+          Spacer()
+          Text("group_open").font(.caption).foregroundStyle(.secondary).fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: Popup.itemHeight)
+        .contentShape(Rectangle())
+        .background(Color.secondary.opacity(hoveringSearchGroup ? 0.15 : 0), in: .rect(cornerRadius: Popup.cornerRadius))
+      }
+      .buttonStyle(.plain)
+      .disabled(appState.renamingItem != nil)
+      .onHover { hoveringSearchGroup = $0 }
+      .accessibilityIdentifier("history-open-matched-group")
+    }
+    if appState.history.hasNoSearchResults {
+      Text("search_empty_hint")
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 10)
+        .frame(minHeight: Popup.itemHeight)
+    }
   }
 
   private func historyRows(

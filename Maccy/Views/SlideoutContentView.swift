@@ -40,6 +40,7 @@ private struct GroupPreviewView: View {
   @State private var truncatedTitle: UUID?
   @State private var groupTitleHeight = Popup.itemHeight
   @State private var memberContentHeight: CGFloat?
+  @State private var metadataItem: HistoryItemDecorator?
 
   let group: HistoryGroup
   let members: [HistoryItemDecorator]
@@ -50,18 +51,18 @@ private struct GroupPreviewView: View {
       let spacing: CGFloat = 6
       let rowHeight = Popup.itemHeight
       let available = geometry.size.height
-      let stacksTools = geometry.size.width < 240
+      let stacksTools = !members.isEmpty && geometry.size.width < 240
       let toolsHeight = stacksTools ? rowHeight : 0
-      let minimumDetails = members.isEmpty ? 0 : min(
-        max(available / 3, 4 * rowHeight),
-        max(0, available - 2 * rowHeight - toolsHeight - 2 * spacing)
-      )
       let titleLimit = max(
         rowHeight,
-        min(available / 3, available - minimumDetails - rowHeight - toolsHeight - 2 * spacing)
+        min(available * 0.4, available - 3 * rowHeight - toolsHeight - 2 * spacing)
       )
       let headerHeight = min(groupTitleHeight, titleLimit) + toolsHeight
-      let listSpace = max(rowHeight, available - headerHeight - minimumDetails - 2 * spacing)
+      let remaining = available - headerHeight - 2 * spacing
+      // Show three rows when possible, keeping two lines for compact details.
+      let minimumDetails = min(max(available / 3, 4 * rowHeight), max(2 * rowHeight, remaining - 3 * rowHeight))
+      let rows = ((remaining - minimumDetails) / rowHeight).rounded(.down)
+      let listSpace = members.isEmpty ? max(rowHeight, remaining) : max(1, rows) * rowHeight
       let measureMembers = CGFloat(members.count) * rowHeight < listSpace
       let listHeight = measureMembers
         ? min(listSpace, max(rowHeight, memberContentHeight ?? listSpace))
@@ -73,6 +74,7 @@ private struct GroupPreviewView: View {
         header(titleHeight: titleLimit, stacksTools: stacksTools)
         memberList(measuresContent: measureMembers, showsInlineMove: !stacksTools)
           .frame(height: listHeight)
+          .readHeight(appState, into: \.popup.memberListHeight)
         if !members.isEmpty {
           VStack(alignment: .leading, spacing: 0) {
             if let selectedMember {
@@ -108,7 +110,10 @@ private struct GroupPreviewView: View {
       }
       .accessibilityIdentifier("history-group-members")
       .onHover { hovering in
-        if !hovering { appState.navigator.lastMemberRowPointer = nil }
+        if !hovering {
+          appState.navigator.lastMemberRowPointer = nil
+          appState.navigator.pendingMemberHover = nil
+        }
       }
       .onMouseMove {
         let navigator = appState.navigator
@@ -132,7 +137,8 @@ private struct GroupPreviewView: View {
   @ViewBuilder
   private func memberRows(showsInlineMove: Bool) -> some View {
     if members.isEmpty {
-      Text("group_empty").foregroundStyle(.secondary)
+      Text("group_empty_hint").font(.callout).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     EnumeratedForEach(data: members) { member, index in
@@ -161,7 +167,9 @@ private struct GroupPreviewView: View {
       .disabled(appState.renamingItem != nil)
       .frame(height: Popup.itemHeight)
 
-    if stacksTools {
+    if members.isEmpty {
+      title
+    } else if stacksTools {
       VStack(spacing: 0) {
         title
         tools.frame(maxWidth: .infinity, alignment: .trailing)
@@ -193,30 +201,84 @@ private struct GroupPreviewView: View {
       || original != item.title || original.contains(where: \.isNewline)
   }
 
+  @ViewBuilder
   private func memberDetails(_ item: HistoryItemDecorator, height: CGFloat, compact: Bool) -> some View {
     let showsOriginal = needsOriginal(item)
-    let metadataLimit = min(height / 2, max(2 * Popup.itemHeight, height * 0.4))
-    let metadata = VStack(alignment: .leading, spacing: 0) {
-      if !showsOriginal {
-        Divider().padding(.bottom, compact ? 6 : nil)
-      }
-      PreviewItemMetadataView(item: item)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-
-    return VStack(alignment: .leading, spacing: 6) {
-      if showsOriginal {
+    if height < 4 * Popup.itemHeight {
+      VStack(alignment: .leading, spacing: 3) {
         Divider()
-        memberPreview(item)
+        if showsOriginal {
+          HStack(alignment: .top, spacing: 4) {
+            Text("group_original").foregroundStyle(.secondary).fixedSize()
+            PreviewItemContentView(item: item)
+              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          }
+          .accessibilityIdentifier("history-group-member-preview")
+        }
+        compactMetadata(item, singleLine: showsOriginal)
       }
-
-      ViewThatFits(in: .vertical) {
-        metadata.fixedSize(horizontal: false, vertical: true)
-        ScrollView { metadata }
-          .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: .infinity, alignment: .bottomLeading)
+    } else {
+      let metadataLimit = min(height - 2 * Popup.itemHeight, max(3 * Popup.itemHeight, height * 0.4))
+      VStack(alignment: .leading, spacing: 6) {
+        if showsOriginal {
+          Divider()
+          memberPreview(item)
+        }
+        ViewThatFits(in: .vertical) {
+          VStack(alignment: .leading, spacing: 0) {
+            if !showsOriginal {
+              Divider().padding(.bottom, compact ? 6 : nil)
+            }
+            PreviewItemMetadataView(item: item)
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          compactMetadata(item, singleLine: false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: showsOriginal ? metadataLimit : .infinity, alignment: .bottomLeading)
       }
-      .frame(maxWidth: .infinity, maxHeight: showsOriginal ? metadataLimit : .infinity, alignment: .bottomLeading)
     }
+  }
+
+  private func compactMetadata(_ item: HistoryItemDecorator, singleLine: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 3) {
+        if let application = item.application {
+          AppImageView(appImage: item.applicationImage, size: NSSize(width: 12, height: 12))
+          Text(application)
+        }
+        Spacer(minLength: 2)
+        if singleLine {
+          Text(item.item.lastCopiedAt, style: .time)
+        } else {
+          Text("group_copy_count \(item.item.numberOfCopies)")
+        }
+        Button {
+          appState.isEditingItem = true
+          metadataItem = item
+        } label: {
+          Image(systemName: "info.circle").frame(width: 20, height: 18).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text("group_details"))
+        .accessibilityLabel(Text("group_details"))
+        .accessibilityIdentifier("history-group-show-details")
+        .popover(item: $metadataItem) { selected in
+          PreviewItemMetadataView(item: selected)
+            .padding()
+            .frame(width: 280)
+            .onDisappear { appState.isEditingItem = false }
+        }
+      }
+      if !singleLine {
+        Text(item.item.lastCopiedAt, format: .dateTime.month().day().hour().minute())
+      }
+    }
+    .font(.caption)
+    .lineLimit(1)
+    .foregroundStyle(.secondary)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("history-item-metadata")
   }
 
   private func memberPreview(_ item: HistoryItemDecorator) -> some View {

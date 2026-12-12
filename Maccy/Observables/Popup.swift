@@ -38,6 +38,7 @@ class Popup {
   }
 
   var listHeight: CGFloat = 0
+  var memberListHeight: CGFloat = 0
   var headerHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
   var extraBottomHeight: CGFloat = 0

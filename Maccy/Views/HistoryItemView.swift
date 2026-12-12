@@ -67,6 +67,7 @@ struct HistoryItemView: View {
             }
             if showsInlineMove {
               MoveToHistoryGroupMenu(item: item, iconOnly: true)
+                .environment(\.colorScheme, .dark)
             }
           }
           .foregroundStyle(.white)
@@ -95,7 +96,7 @@ struct HistoryItemView: View {
       appIcon: item.applicationImage,
       image: image,
       accessoryImage: image == nil ? colorSwatchImage : nil,
-      attributedTitle: item.attributedTitle,
+      attributedTitle: item.titleHint == nil ? item.attributedTitle : nil,
       shortcuts: item.shortcuts,
       isSelected: item.isSelected,
       selectionIndex: item.multiSelectionIndex,
@@ -106,7 +107,13 @@ struct HistoryItemView: View {
       accessibilityLabel: item.accessibilityLabel
     ) {
       HStack(spacing: 6) {
-        if isGroupSidebarMember, appState.navigator.leadHistoryItem?.id == item.id {
+        if let title = item.attributedTitle, let hint = item.titleHint {
+          Text(title).layoutPriority(1)
+          Text(verbatim: hint)
+            .font(.caption)
+            .foregroundStyle(item.isSelected ? Color.white.opacity(0.85) : Color.secondary)
+            .accessibilityIdentifier("history-search-context")
+        } else if isGroupSidebarMember, appState.navigator.leadHistoryItem?.id == item.id {
           MeasuredSidebarTitle(id: item.id, title: item.title).layoutPriority(1)
         } else {
           Text(verbatim: item.title).layoutPriority(isGroupSidebarMember || item.searchContext == nil ? 1 : 0)
@@ -120,7 +127,7 @@ struct HistoryItemView: View {
           }
           .font(.caption)
           .layoutPriority(1)
-        } else if !isGroupSidebarMember, item.item.group != nil, item.item.alias != nil,
+        } else if !isGroupSidebarMember, item.titleHint == nil, item.item.group != nil, item.item.alias != nil,
                   !item.hasImage, item.text != item.title {
           Text(verbatim: item.text.shortened(to: 100)).font(.caption).opacity(0.7)
         }
@@ -169,7 +176,7 @@ private struct MeasuredSidebarTitle: View {
   }
 }
 
-private struct HistoryItemRenameView: View {
+struct HistoryItemRenameView: View {
   @Environment(AppState.self) private var appState
   @FocusState private var focused: Bool
   @State private var name: String

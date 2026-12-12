@@ -52,7 +52,10 @@ class Footer: ItemsContainer {
           confirm: "clear_alert_confirm",
           cancel: "clear_alert_cancel"
         ),
-        suppressConfirmation: suppressClearAlert
+        suppressConfirmation: Binding(
+          get: { Defaults[.suppressClearAllAlert] },
+          set: { Defaults[.suppressClearAllAlert] = $0 }
+        )
       ) {
         Task { @MainActor in
           AppState.shared.history.clearAll()
@@ -80,5 +83,6 @@ class Footer: ItemsContainer {
         AppState.shared.quit()
       }
     ]
+    items[1].isVisible = false
   }
 }

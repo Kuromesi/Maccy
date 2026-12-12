@@ -21,6 +21,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private var displayedQuery = ""
   private(set) var visiblePins: [HistoryItemDecorator] = []
   var isFiltered: Bool { !searchQuery.isEmpty }
+  var matchingGroup: HistoryGroup? {
+    guard isFiltered else { return nil }
+    return groups.first { $0.name == searchQuery }
+  }
+  var hasNoSearchResults: Bool {
+    isFiltered && displayedQuery == searchQuery && scrollRows.isEmpty && visiblePins.isEmpty
+  }
 
   var navigationRows: [HistoryRow] {
     let pins = visiblePins.map(HistoryRow.item)
@@ -51,7 +58,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
       guard searchQuery != previousSearchQuery else { return }
-      throttler.throttle { [self] in
+      searchThrottler.throttle { [self] in
         updateSearchResults()
 
         if searchQuery.isEmpty {
@@ -76,6 +83,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return nil
     }
 
+    searchThrottler.flush()
     let key = Sauce.shared.key(for: Int(event.keyCode))
     let sidebarGroup = AppState.shared.preview.state.isOpen ? expandedGroup : nil
     return items.first { item in
@@ -86,7 +94,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   private let search = Search()
   private let sorter = Sorter()
-  private let throttler = Throttler(minimumDelay: 0.2)
+  let searchThrottler = Throttler(minimumDelay: 0.2)
   private let pinManager = PinManager()
   private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
   private var allUnpinnedItems: [HistoryItemDecorator] = []
@@ -355,7 +363,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func cleanup(_ item: HistoryItemDecorator) {
-    if AppState.shared.renamingItem == item { AppState.shared.finishRenaming() }
+    if AppState.shared.renamingItem == item || AppState.shared.renameSheetItem == item {
+      AppState.shared.finishRenaming()
+    }
     item.cleanupImages()
   }
 
@@ -524,7 +534,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func revealGroup(_ group: HistoryGroup, selecting item: HistoryItemDecorator?) {
     if isFiltered {
       searchQuery = ""
-      throttler.cancel()
+      searchThrottler.cancel()
       updateSearchResults()
     }
     let state = AppState.shared
@@ -614,6 +624,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     guard item.isPinned != wasPinned else { return }
 
     if wasPinned {
+      item.shortcuts = []
       insertUnpinned(item)
     } else {
       allUnpinnedItems.removeAll { $0 == item }
@@ -671,6 +682,22 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredUnpinnedItems = filteredItems(
       from: search.search(string: searchQuery, within: allUnpinnedItems)
     )
+
+    if isFiltered {
+      let matches = Dictionary(grouping: filteredPinnedItems + filteredUnpinnedItems, by: \.title)
+      for duplicates in matches.values where duplicates.count > 1 {
+        let groups = Dictionary(grouping: duplicates, by: { $0.item.group?.name })
+        for (name, entries) in groups {
+          for entry in entries where entry.attributedTitle != nil {
+            if entries.count == 1, let name {
+              entry.titleHint = name
+            } else if entry.text != entry.title {
+              entry.titleHint = entry.text.shortened(to: 100)
+            }
+          }
+        }
+      }
+    }
 
     updateUnpinnedShortcuts()
   }

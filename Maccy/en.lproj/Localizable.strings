@@ -1,4 +1,5 @@
 "search_placeholder" = "type to search…";
+"search_empty_hint" = "No matching items. Press Return to copy your search.";
 "group_section" = "Groups";
 "group_type_text" = "Text";
 "group_type_image" = "Images";
@@ -10,14 +11,19 @@
 "group_expanded" = "Expanded";
 "group_collapsed" = "Collapsed";
 "group_empty" = "Empty";
+"group_empty_hint" = "Use the folder button on an item to move it here.";
+"group_open" = "Open Group";
+"group_details" = "Show copy details";
+"group_copy_count %lld" = "Copies %lld";
 "group_move" = "Move to Group";
 "group_new_menu" = "New Group…";
+"group_new_and_move" = "Move to New Group…";
 "group_new_title" = "New Group";
 "group_name" = "Group name";
 "group_create_and_move" = "Create and Move";
 "group_item_missing" = "This entry is no longer in the history. Select it again to move it.";
 "group_actions" = "Group Actions";
-"group_new_help" = "New Group · ⇧⌘N";
+"group_new_help" = "New Group · ⌃⌘N";
 "group_create" = "Create Group";
 "group_rename_folder" = "Rename Group…";
 "group_rename_title" = "Rename Group";

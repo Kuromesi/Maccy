@@ -13,11 +13,13 @@ struct HeaderView: View {
 
   var body: some View {
     let headerVisible = appState.searchVisible
+    let width = controller.resizingMode == .content ? controller.contentResizeWidth : controller.contentWidth
     HStack(alignment: .top, spacing: 0) {
       HStack(alignment: .center, spacing: 0) {
         ListHeaderView(
           searchFocused: $searchFocused,
-          searchQuery: $appState.history.searchQuery
+          searchQuery: $appState.history.searchQuery,
+          fitsTitle: width >= 240
         )
         .padding(.horizontal, Popup.horizontalPadding)
         .opacity(appState.searchVisible ? 1 : 0)
@@ -26,9 +28,9 @@ struct HeaderView: View {
         ToolbarButton {
           appState.editGroup(.create(moving: nil))
         } label: {
-          ViewThatFits(in: .horizontal) {
-            Label("group_new_title", systemImage: "folder.badge.plus").fixedSize()
+          HStack(spacing: 6) {
             Image(systemName: "folder.badge.plus")
+            if width >= 330 { Text("group_new_title").fixedSize() }
           }
           .padding(.horizontal, 5)
           .frame(height: 23)

@@ -19,6 +19,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   var title: String = ""
   var attributedTitle: AttributedString?
+  var titleHint: String?
   private(set) var searchContext: (text: AttributedString, isGroup: Bool)?
 
   var isVisible: Bool = true
@@ -97,6 +98,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     } else {
       parts.append(title)
     }
+    if let titleHint { parts.append(titleHint) }
     if let searchContext {
       let snippet = String(searchContext.text.characters)
       parts.append(searchContext.isGroup ? String(localized: "group_section") + " " + snippet : snippet)
@@ -206,6 +208,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>], in field: Search.MatchField = .title) {
+    titleHint = nil
     searchContext = nil
     attributedTitle = nil
     guard !query.isEmpty else { return }

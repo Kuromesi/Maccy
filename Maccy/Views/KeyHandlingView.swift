@@ -29,6 +29,16 @@ struct KeyHandlingView<Content: View>: View {
         }
 
         let chord = KeyChord(NSApp.currentEvent)
+        // Navigation and edits must use the same results as a quick Return.
+        switch chord {
+        case .deleteCurrentItem, .pinOrUnpin, .renameItem,
+             .moveToNext, .moveToLast, .moveToPrevious, .moveToFirst, .moveLeft, .moveRight,
+             .extendToNext, .extendToLast, .extendToPrevious, .extendToFirst:
+          appState.history.searchThrottler.flush()
+        default:
+          break
+        }
+
         switch chord {
         case .clearHistory:
           if let item = appState.footer.items.first(where: { $0.title == "clear" }),
@@ -175,10 +185,11 @@ struct KeyHandlingView<Content: View>: View {
         }
 
         if let item = appState.history.pressedShortcutItem {
+          let flags = NSEvent.ModifierFlags.currentModifierFlags
           appState.navigator.select(item: item)
           Task {
             try? await Task.sleep(for: .milliseconds(50))
-            appState.history.select(item, flags: .currentModifierFlags)
+            appState.history.select(item, flags: flags)
           }
           return .handled
         }

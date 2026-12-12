@@ -141,7 +141,7 @@ class MaccyUITests: XCTestCase {
     let move = app.menuItems["Move to Group"].firstMatch
     XCTAssertTrue(move.waitForExistence(timeout: 3), app.debugDescription)
     move.hover()
-    app.menuItems["New Group…"].firstMatch.click()
+    app.menuItems["Move to New Group…"].firstMatch.click()
     let name = app.textFields["history-group-name"]
     assertExists(name)
     name.typeText("Work")

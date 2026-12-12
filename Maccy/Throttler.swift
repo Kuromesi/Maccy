@@ -4,7 +4,7 @@ import Foundation
 class Throttler {
   var minimumDelay: TimeInterval
 
-  private var workItem: DispatchWorkItem = DispatchWorkItem(block: {})
+  private var workItem: DispatchWorkItem?
   private var previousRun: Date = Date.distantPast
   private let queue: DispatchQueue
 
@@ -19,20 +19,25 @@ class Throttler {
 
     // Re-assign workItem with the new block task,
     // resetting the previousRun time when it executes
-    workItem = DispatchWorkItem { [weak self] in
+    let item = DispatchWorkItem { [weak self] in
+      self?.workItem = nil
       self?.previousRun = Date()
       block()
     }
+    workItem = item
 
-    // If the time since the previous run is more than the required minimum delay
-    // => execute the workItem immediately
-    // else
-    // => delay the workItem execution by the minimum delay time
-    let delay = previousRun.timeIntervalSinceNow > minimumDelay ? 0 : minimumDelay
-    queue.asyncAfter(deadline: .now() + Double(delay), execute: workItem)
+    let delay = max(0, minimumDelay - Date().timeIntervalSince(previousRun))
+    queue.asyncAfter(deadline: .now() + delay, execute: item)
+  }
+
+  func flush() {
+    guard let workItem else { return }
+    workItem.perform()
+    workItem.cancel()
   }
 
   func cancel() {
-    workItem.cancel()
+    workItem?.cancel()
+    workItem = nil
   }
 }

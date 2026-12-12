@@ -135,7 +135,7 @@ enum KeyChord: CaseIterable {
       self = .moveLeft
     case (.f2, []):
       self = .renameItem
-    case (.n, [.command, .shift]):
+    case (.n, [.command, .control]):
       self = .createGroup
     case (_, _) where !modifierFlags.isDisjoint(with: [.command, .control, .option]):
       self = .ignored

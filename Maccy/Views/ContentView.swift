@@ -60,6 +60,11 @@ struct ContentView: View {
       }
     }
     .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)
+    .sheet(item: $appState.renameSheetItem, onDismiss: { appState.isEditingItem = false }) { item in
+      HistoryItemRenameView(item: item)
+        .padding(8)
+        .frame(width: 320)
+    }
     .sheet(item: $appState.groupEdit, onDismiss: finishGroupEdit) { edit in
       HistoryGroupEditView(action: edit.action) { group, item in
         groupToReveal = (group, item)

@@ -19,8 +19,9 @@ private struct HoverSelectionModifier: ViewModifier {
 
       let crossingRows: Bool
       if isGroupSidebarMember {
-        let movingDown = navigator.lastMemberRowPointer.map { NSEvent.mouseLocation.y < $0.y } ?? false
-        crossingRows = navigator.selectedMemberGroup != nil && navigator.leadSelection != id && movingDown
+        guard NSApp.currentEvent?.type != .scrollWheel else { return }
+        crossingRows = navigator.selectedMemberGroup != nil && navigator.leadSelection != id
+          && navigator.lastMemberRowPointer != nil
       } else {
         crossingRows = !appState.history.groups.isEmpty && navigator.pointerIsHeadingToPreview
       }
@@ -44,11 +45,11 @@ private struct HoverSelectionModifier: ViewModifier {
       let navigator = appState.navigator
       if isGroupSidebarMember {
         var pointerY = NSEvent.mouseLocation.y
-        // A downward pass keeps the preview in place until the pointer settles on a row.
+        // Keep the target while crossing rows toward either the toolbar or the details.
         while navigator.pendingMemberHover == id && !Task.isCancelled {
           try? await Task.sleep(for: .milliseconds(50))
           let nextY = NSEvent.mouseLocation.y
-          if pointerY - nextY <= 1 { break }
+          if abs(pointerY - nextY) <= 1 { break }
           pointerY = nextY
         }
       } else {

@@ -18,7 +18,7 @@ struct HistoryGroupRow: View {
       } label: {
         HStack(spacing: 6) {
           Image(systemName: browsing ? "folder.fill" : "folder")
-          Text(verbatim: group.name).lineLimit(1)
+          Text(verbatim: group.name).lineLimit(1).truncationMode(.middle)
           Spacer()
           Text(count.formatted())
             .font(.caption).monospacedDigit()
@@ -74,10 +74,13 @@ struct HistoryGroupRow: View {
     }
     .task(id: hoverPending) {
       guard hoverPending else { return }
-      // Keep the current folder while scrolling past other folders in the main list.
-      let delay = appState.history.expandedGroup == nil ? 180 : 300
-      try? await Task.sleep(for: .milliseconds(delay))
-      guard !Task.isCancelled, !appState.editingText else { return }
+      // A vertical switch should settle quickly. Allow time to cross toward the open preview.
+      try? await Task.sleep(for: .milliseconds(55))
+      guard !Task.isCancelled else { return }
+      if appState.navigator.pointerIsHeadingToPreview {
+        try? await Task.sleep(for: .milliseconds(125))
+      }
+      guard !Task.isCancelled, hoverPending, !appState.editingText else { return }
       hoverPending = false
       guard NSApp.currentEvent?.type != .scrollWheel else { return }
       // Crossing a folder on the way to the preview toolbar should keep the item's actions in place.
@@ -114,9 +117,13 @@ private struct HistoryGroupActions: View {
   let group: HistoryGroup
 
   var body: some View {
+    Button("group_new_menu", systemImage: "folder.badge.plus") {
+      appState.editGroup(.create(moving: nil))
+    }
     Button("group_rename_folder", systemImage: "pencil") {
       appState.editGroup(.rename(group))
     }
+    Divider()
     Button(role: .destructive) {
       appState.editGroup(.dissolve(group))
     } label: {
@@ -159,14 +166,13 @@ struct MoveToHistoryGroupMenu: View {
       }
       .disabled(current)
     }
+    if !appState.history.groups.isEmpty { Divider() }
+    Button("group_new_and_move", systemImage: "folder.badge.plus") {
+      appState.editGroup(.create(moving: item))
+    }
     if item.item.group != nil {
-      Divider()
       Button("group_return_to_main", systemImage: "arrow.turn.up.left") {
         move(to: nil)
-      }
-    } else if appState.history.groups.isEmpty {
-      Button("group_new_menu", systemImage: "folder.badge.plus") {
-        appState.editGroup(.create(moving: item))
       }
     }
   }

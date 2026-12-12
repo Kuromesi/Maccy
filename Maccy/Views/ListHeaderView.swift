@@ -5,6 +5,7 @@ import SwiftUI
 struct ListHeaderView: View {
   @FocusState.Binding var searchFocused: Bool
   @Binding var searchQuery: String
+  var fitsTitle: Bool
 
   @Environment(AppState.self) private var appState
   @Environment(\.scenePhase) private var scenePhase
@@ -13,7 +14,7 @@ struct ListHeaderView: View {
 
   var body: some View {
     HStack {
-      if showTitle {
+      if showTitle && fitsTitle {
         Text("Maccy")
           .foregroundStyle(.secondary)
           .padding(.leading, 5)

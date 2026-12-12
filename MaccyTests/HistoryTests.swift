@@ -326,6 +326,79 @@ extension SharedStateTests {
       #expect(shortcutTargets == [latest])
     }
 
+    @Test("Search confirmation and duplicate aliases use the current results")
+    func groupSearchConfirmation() throws {
+      let previousMode = Defaults[.searchMode]
+      Defaults[.searchMode] = .exact
+      defer {
+        history.searchQuery = ""
+        history.searchThrottler.flush()
+        Defaults[.searchMode] = previousMode
+      }
+      let dev = history.add(historyItem("npm run dev"))
+      let prod = history.add(historyItem("npm run start"))
+      try history.move(dev, toGroupNamed: "Development")
+      try history.move(prod, toGroupNamed: "Production")
+      try history.rename(dev, to: "Start service")
+      try history.rename(prod, to: "Start service")
+      let nav = AppState.shared.navigator
+      history.searchQuery = "Start service"
+      history.searchThrottler.flush()
+      #expect(dev.titleHint == "Development")
+      #expect(prod.titleHint == "Production")
+      nav.select(item: prod)
+      history.searchQuery = "npm run start"
+      history.searchQuery = "npm run dev"
+      history.searchThrottler.flush()
+      #expect(nav.leadHistoryItem == dev)
+      #expect(dev.titleHint == nil)
+
+      let empty = try history.createGroup(named: "Empty search fixture")
+      history.searchQuery = empty.name
+      history.searchThrottler.flush()
+      #expect(history.matchingGroup == empty)
+      #expect(history.hasNoSearchResults)
+      #expect(nav.leadSelection == nil)
+      try history.dissolveGroup(empty)
+    }
+
+    @Test("Unpinning in a group releases the letter when all numeric shortcuts are taken")
+    func unpinGroupedShortcut() throws {
+      let saved = history.add(historyItem("Saved for later"))
+      try history.move(saved, toGroupNamed: "Letter shortcuts")
+      defer { history.expand(nil) }
+      history.updatePin(saved.item, to: "k")
+      let key = try #require(saved.shortcuts.first?.key)
+      for index in 1...9 {
+        history.add(historyItem("Recent \(index)"))
+      }
+      history.togglePin(saved)
+      #expect(saved.shortcuts.isEmpty)
+      let replacement = history.add(historyItem("Replacement"))
+      history.updatePin(replacement.item, to: "k")
+      history.expand(saved.item.group)
+      let matches = history.items.filter { $0.shortcuts.contains { $0.key == key } }
+      #expect(matches == [replacement])
+      #expect(KeyChord(.n, [.command, .shift]) == .ignored)
+      #expect(KeyChord(.n, [.command, .control]) == .createGroup)
+    }
+
+    @Test("Clear all starts hidden and has a separate confirmation preference")
+    func separateClearConfirmations() {
+      let previousRecent = Defaults[.suppressClearAlert]
+      let previousAll = Defaults[.suppressClearAllAlert]
+      defer {
+        Defaults[.suppressClearAlert] = previousRecent
+        Defaults[.suppressClearAllAlert] = previousAll
+      }
+      let footer = Footer()
+      Defaults[.suppressClearAlert] = true
+      Defaults[.suppressClearAllAlert] = false
+      #expect(footer.items[0].suppressConfirmation?.wrappedValue == true)
+      #expect(footer.items[1].suppressConfirmation?.wrappedValue == false)
+      #expect(footer.visibleItem(after: footer.items[0])?.title == "preferences")
+    }
+
     @Test("Adding persisted duplicate")
     func addingPersistedDuplicate() throws {
       let first = historyItem("foo")

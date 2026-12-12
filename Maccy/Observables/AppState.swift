@@ -19,6 +19,7 @@ class AppState: Sendable {
 
   var isEditingItem: Bool = false
   var groupEdit: HistoryGroupEdit?
+  var renameSheetItem: HistoryItemDecorator?
   private(set) var renamingItem: HistoryItemDecorator?
   var editingText: Bool { isEditingItem || renamingItem != nil }
   var suppressPopupAutoClose: Bool {
@@ -61,6 +62,8 @@ class AppState: Sendable {
 
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
+    // Return can precede the next scheduled search refresh.
+    history.searchThrottler.flush()
     if let group = navigator.selectedGroup {
       history.expand(group)
       if !preview.state.isOpen { preview.togglePreview() }
@@ -72,8 +75,7 @@ class AppState: Sendable {
         history.select(navigator.selection.first, flags: modifierFlags)
       }
     } else if let item = footer.selectedItem {
-      // TODO: Use item.suppressConfirmation, but it's not updated!
-      if item.confirmation != nil, Defaults[.suppressClearAlert] == false {
+      if item.confirmation != nil, item.suppressConfirmation?.wrappedValue == false {
         item.showConfirmation = true
       } else {
         item.action()
@@ -92,12 +94,18 @@ class AppState: Sendable {
 
   func startRenaming(_ item: HistoryItemDecorator) {
     navigator.select(item: item)
-    renamingItem = item
     preview.cancelAutoOpen()
+    if navigator.selectedMemberGroup != nil && popup.memberListHeight < 108 {
+      isEditingItem = true
+      renameSheetItem = item
+    } else {
+      renamingItem = item
+    }
   }
 
   func finishRenaming() {
     renamingItem = nil
+    renameSheetItem = nil
   }
 
   @MainActor

@@ -1,4 +1,5 @@
 "search_placeholder" = "搜索…";
+"search_empty_hint" = "无匹配条目，按回车复制搜索词";
 "group_section" = "分组";
 "group_type_text" = "文本";
 "group_type_image" = "图片";
@@ -10,14 +11,19 @@
 "group_expanded" = "已展开";
 "group_collapsed" = "已收起";
 "group_empty" = "空分组";
+"group_empty_hint" = "点条目旁的文件夹图标，移入此分组";
+"group_open" = "打开分组";
+"group_details" = "查看复制详情";
+"group_copy_count %lld" = "%lld 次";
 "group_move" = "移动到分组";
 "group_new_menu" = "新建分组…";
+"group_new_and_move" = "新建并移入…";
 "group_new_title" = "新建分组";
 "group_name" = "分组名称";
 "group_create_and_move" = "创建并移动";
 "group_item_missing" = "这条记录已从历史中移除。请重新选择要移动的条目。";
 "group_actions" = "分组操作";
-"group_new_help" = "新建分组 · ⇧⌘N";
+"group_new_help" = "新建分组 · ⌃⌘N";
 "group_create" = "创建分组";
 "group_rename_folder" = "重命名分组…";
 "group_rename_title" = "重命名分组";
