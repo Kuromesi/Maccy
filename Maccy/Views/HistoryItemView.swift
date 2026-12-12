@@ -70,6 +70,19 @@ struct HistoryItemView: View {
               .environment(\.colorScheme, .dark)
           }
           .foregroundStyle(.white)
+        } else {
+          // A click in the action column before hover settles must not copy the row.
+          Color.clear
+            .frame(width: Popup.itemHeight * CGFloat(groupActionCount), height: Popup.itemHeight)
+            .contentShape(Rectangle())
+            .onTapGesture {
+              if NSEvent.modifierFlags.contains(.command) || appState.navigator.isMultiSelectInProgress {
+                performSelect()
+              } else {
+                appState.navigator.selectWithoutScrolling(item: item)
+              }
+            }
+            .accessibilityHidden(true)
         }
       }
       .disabled(appState.renamingItem != nil)
@@ -83,17 +96,16 @@ struct HistoryItemView: View {
     }
   }
 
+  private var groupActionCount: Int { isGroupSidebarMember || item.item.group == nil ? 1 : 2 }
+
   private var copyButton: some View {
-    let image = item.thumbnailImage.map { thumbnail in
-      guard let maximumThumbnailHeight, thumbnail.size.height > maximumThumbnailHeight else { return thumbnail }
-      return thumbnail.resized(to: NSSize(width: thumbnail.size.width, height: maximumThumbnailHeight))
-    }
-    let groupActionCount = isGroupSidebarMember || item.item.group == nil ? 1 : 2
+    let image = item.thumbnailImage
     return ListItemView(
       id: item.id,
       selectionId: item.id,
       appIcon: item.applicationImage,
       image: image,
+      maximumThumbnailHeight: maximumThumbnailHeight,
       accessoryImage: image == nil ? colorSwatchImage : nil,
       attributedTitle: item.titleHint == nil ? item.attributedTitle : nil,
       shortcuts: item.shortcuts,

@@ -41,6 +41,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionId: UUID
   var appIcon: ApplicationImage?
   var image: NSImage?
+  var maximumThumbnailHeight: CGFloat?
   var accessoryImage: NSImage?
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
@@ -89,6 +90,10 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
       if let image {
         Image(nsImage: image)
+          .resizable()
+          .scaledToFit()
+          .frame(maxWidth: image.size.width)
+          .frame(height: min(image.size.height, maximumThumbnailHeight ?? image.size.height))
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)

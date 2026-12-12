@@ -101,8 +101,11 @@ struct HistoryListView: View {
         // Use the saved ceiling for auto-sizing, and the live frame during a manual resize.
         let budget = appState.preview.resizingMode == .none
           ? windowSize.height - appState.popup.fixedHeight : geometry.size.height
-        let available = budget - topPadding - scrollBottomPadding - 2 * Popup.verticalSeparatorPadding - 1
-        let folderHeight = Popup.groupViewportHeight(count: split, availableHeight: available)
+        let separatorHeight = split > 0 ? 2 * Popup.verticalSeparatorPadding + 1 : 0
+        let available = budget - topPadding - scrollBottomPadding - separatorHeight
+        let recentHeight = max(CGFloat(rows.count - split) * Popup.itemHeight,
+                               appState.popup.listHeight - scrollBottomPadding)
+        let folderHeight = Popup.groupViewportHeight(count: split, availableHeight: available, recentHeight: recentHeight)
         let thumbnailLimit = max(Popup.itemHeight, available - folderHeight) - 2 * Popup.verticalPadding
         VStack(spacing: 0) {
           VStack(spacing: 0) {
@@ -124,7 +127,7 @@ struct HistoryListView: View {
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
               searchFeedback
-              historyRows(rows, in: split..<rows.count, firstThumbnailLimit: split > 0 ? thumbnailLimit : nil)
+              historyRows(rows, in: split..<rows.count, thumbnailLimit: thumbnailLimit)
             }
             .padding(.top, split > 0 ? 0 : topPadding)
             .padding(.bottom, scrollBottomPadding)
@@ -221,10 +224,10 @@ struct HistoryListView: View {
   }
 
   private func historyRows(
-    _ rows: [HistoryRow], in range: Range<Int>, firstThumbnailLimit: CGFloat? = nil
+    _ rows: [HistoryRow], in range: Range<Int>, thumbnailLimit: CGFloat? = nil
   ) -> some View {
     EnumeratedForEach(data: rows[range]) { _, offset in
-      historyRow(rows, at: range.lowerBound + offset, maximumThumbnailHeight: offset == 0 ? firstThumbnailLimit : nil)
+      historyRow(rows, at: range.lowerBound + offset, maximumThumbnailHeight: thumbnailLimit)
     }
   }
 
@@ -246,15 +249,9 @@ struct HistoryListView: View {
         .background {
           // Resolve actual row bounds only when scrolling stops. Images have variable heights.
           GeometryReader { row in
-            Color.clear.onReceive(appState.popup.recentScrollEnded) { point in
+            Color.clear.onReceive(appState.popup.locateRecentRow) { point in
               guard row.frame(in: .named("recentRows")).contains(point) else { return }
-              let navigator = appState.navigator
-              navigator.hoverSelectionWhileKeyboardNavigating = nil
-              navigator.isKeyboardNavigating = false
-              navigator.lastMainRowPointer = NSEvent.mouseLocation
-              if navigator.leadSelection != item.id {
-                navigator.selectWithoutScrolling(item: item)
-              }
+              appState.popup.recentHit = item
             }
           }
           .allowsHitTesting(false)

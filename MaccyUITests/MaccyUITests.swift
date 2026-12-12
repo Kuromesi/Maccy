@@ -201,6 +201,72 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals("Recent 8")
   }
 
+  func testStationaryWheelKeepsKeyboardSelection() async throws {
+    continueAfterFailure = false
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let first = items[copy1]
+    let second = items[copy2]
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    hover(first)
+    app.typeKey(.downArrow, modifierFlags: [])
+    XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
+    let origin = first.frame.origin
+    first.scroll(byDeltaX: 0, deltaY: 3)
+    XCTAssertEqual(first.frame.minY, origin.y, accuracy: 1)
+    app.typeKey(.return, modifierFlags: [])
+    assertPasteboardStringEquals(copy2)
+  }
+
+  func testCompactImagesAndPins() async throws {
+    continueAfterFailure = false
+    app.launchArguments += [
+      "-windowSize", #""[340,300]""#,
+      "-imageMaxHeight", #"<plist version="1.0"><integer>180</integer></plist>"#,
+      "-openPreviewAutomatically", #"<plist version="1.0"><false/></plist>"#
+    ]
+    app.launch()
+    for number in 1...3 {
+      let image = NSImage(size: NSSize(width: 210 + number, height: 200), flipped: false) { rect in
+        NSColor.systemTeal.setFill()
+        rect.fill()
+        return true
+      }
+      copyToClipboard(image)
+    }
+    copyToClipboard("Keep this visible")
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let recents = app.scrollViews["history-scroll-view"].firstMatch
+    let pins = app.scrollViews["history-pins-scroll-view"].firstMatch
+    XCTAssertTrue(recents.waitForExistence(timeout: 4))
+    for _ in 1...3 {
+      app.typeKey(.upArrow, modifierFlags: .command)
+      let text = items["Keep this visible"]
+      scrollIntoViewIfNeeded(text, in: recents)
+      hover(text)
+      XCTAssertTrue(text.wait(for: \.isSelected, toEqual: true, timeout: 2))
+      app.typeKey(.downArrow, modifierFlags: [])
+      let selected = recents.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
+      XCTAssertTrue(selected.waitForExistence(timeout: 3))
+      XCTAssertLessThanOrEqual(selected.frame.height, recents.frame.height + 1)
+      app.typeKey("p", modifierFlags: .option)
+      XCTAssertTrue(pins.waitForExistence(timeout: 3))
+      XCTAssertTrue(selected.waitForNonExistence(timeout: 3))
+    }
+    XCTAssertLessThanOrEqual(app.dialogs.firstMatch.frame.height, 301)
+    XCTAssertGreaterThanOrEqual(recents.frame.height, 24)
+    XCTAssertLessThanOrEqual(pins.frame.maxY, recents.frame.minY)
+    app.typeKey(.upArrow, modifierFlags: .command)
+    let first = pins.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3))
+    XCTAssertLessThanOrEqual(first.frame.height, pins.frame.height + 1)
+  }
+
   func testRecentScrollSelection() async throws {
     continueAfterFailure = false
     app.launchArguments += compactWindowArguments
@@ -275,15 +341,31 @@ class MaccyUITests: XCTestCase {
     headerIcon.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     let anchor = close.frame.origin
-    app.descendants(matching: .any)["Symbol"].firstMatch.click()
+    let picker = app.descendants(matching: .any)["group-icon-picker"].firstMatch
+    func capture(_ name: String) {
+      let attachment = XCTAttachment(screenshot: picker.screenshot())
+      attachment.name = name
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
+    capture("Folder icons")
+    let symbol = app.buttons["Symbol"].firstMatch
+    let emoji = app.buttons["Emoji"].firstMatch
+    symbol.click()
+    XCTAssertTrue(symbol.isSelected)
+    XCTAssertFalse(emoji.isSelected)
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(mint.isSelected)
-    app.descendants(matching: .any)["Emoji"].firstMatch.click()
+    capture("Symbol colors")
+    emoji.click()
+    XCTAssertTrue(emoji.isSelected)
+    XCTAssertFalse(symbol.isSelected)
     let bulb = app.buttons["group-emoji-💡"].firstMatch
     bulb.click()
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(bulb.isSelected)
+    capture("Emoji grid")
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
     folder.rightClick()

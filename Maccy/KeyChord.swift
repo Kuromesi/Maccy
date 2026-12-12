@@ -46,6 +46,17 @@ enum KeyChord: CaseIterable {
   case togglePreview
   case unknown
 
+  var usesCurrentSelection: Bool {
+    switch self {
+    case .selectCurrentItem, .deleteCurrentItem, .pinOrUnpin, .renameItem,
+         .moveToNext, .moveToLast, .moveToPrevious, .moveToFirst, .moveLeft, .moveRight,
+         .extendToNext, .extendToLast, .extendToPrevious, .extendToFirst:
+      return true
+    default:
+      return false
+    }
+  }
+
   init(_ event: NSEvent?) {
     guard let event, event.type == .keyDown else {
       self = .unknown
