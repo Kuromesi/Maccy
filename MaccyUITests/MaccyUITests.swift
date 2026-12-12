@@ -152,26 +152,30 @@ class MaccyUITests: XCTestCase {
     app.buttons["history-group-save"].firstMatch.click()
     let folder = app.buttons["history-group-row"].firstMatch
     XCTAssertTrue(folder.waitForExistence(timeout: 4), app.debugDescription)
-    folder.rightClick()
-    app.menuItems["Change Icon…"].firstMatch.click()
+    let rowIcon = app.buttons["history-group-icon-edit"].firstMatch
+    rowIcon.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     XCTAssertTrue(mint.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
-    folder.rightClick()
-    app.menuItems["Change Icon…"].firstMatch.click()
+    hover(folder)
+    let headerIcon = app.buttons["history-group-preview-icon-edit"].firstMatch
+    XCTAssertTrue(headerIcon.waitForExistence(timeout: 3), app.debugDescription)
+    headerIcon.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
+    let anchor = close.frame.origin
     app.descendants(matching: .any)["Symbol"].firstMatch.click()
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
+    XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(mint.isSelected)
     app.descendants(matching: .any)["Emoji"].firstMatch.click()
     let bulb = app.buttons["group-emoji-💡"].firstMatch
     bulb.click()
+    XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(bulb.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
-    hover(folder)
-    app.menuButtons["history-group-actions"].firstMatch.click()
+    folder.rightClick()
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(bulb.waitForExistence(timeout: 3))
     XCTAssertTrue(bulb.isSelected)
@@ -228,6 +232,8 @@ class MaccyUITests: XCTestCase {
     XCTAssertEqual(title.value as? String, "Saved command")
     title.typeKey(.return, modifierFlags: [])
     XCTAssertTrue(title.waitForNonExistence(timeout: 4), app.debugDescription)
+    // The menu and sheet can leave the pointer over the footer on a small display.
+    hover(folder)
     let renamed = items["Saved command"]
     XCTAssertTrue(renamed.waitForExistence(timeout: 4), app.debugDescription)
 
@@ -236,7 +242,10 @@ class MaccyUITests: XCTestCase {
     title.typeKey("a", modifierFlags: .command)
     title.typeText("Discard me")
     title.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(title.waitForNonExistence(timeout: 4), app.debugDescription)
+    hover(folder)
     assertExists(renamed)
+    hover(renamed)
     let sidebarOnLeft = renamed.frame.midX < folder.frame.midX
     app.typeKey(sidebarOnLeft ? .rightArrow : .leftArrow, modifierFlags: [])
     assertExists(renamed)

@@ -40,6 +40,7 @@ private struct GroupPreviewView: View {
   @State private var groupTitleHeight = Popup.itemHeight
   @State private var memberContentHeight: CGFloat?
   @State private var metadataItem: HistoryItemDecorator?
+  @State private var changingIcon = false
 
   let group: HistoryGroup
   let members: [HistoryItemDecorator]
@@ -149,10 +150,10 @@ private struct GroupPreviewView: View {
   }
 
   private var groupTitle: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
-      GroupIconView(icon: group.icon)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
+    HStack(alignment: .firstTextBaseline, spacing: 4) {
+      GroupIconButton(group: group, isPresented: $changingIcon)
+        .alignmentGuide(.firstTextBaseline) { $0.height / 2 + 5 }
+        .accessibilityIdentifier("history-group-preview-icon-edit")
       Text(verbatim: group.name)
         .font(.headline)
         .fixedSize(horizontal: false, vertical: true)

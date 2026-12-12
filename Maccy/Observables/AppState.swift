@@ -92,6 +92,12 @@ class AppState: Sendable {
     groupEdit = HistoryGroupEdit(action: action)
   }
 
+  func editGroupIcon(_ isPresented: Binding<Bool>) {
+    isEditingItem = true
+    preview.cancelAutoOpen()
+    isPresented.wrappedValue = true
+  }
+
   func startRenaming(_ item: HistoryItemDecorator) {
     navigator.select(item: item)
     preview.cancelAutoOpen()
