@@ -164,12 +164,14 @@ class MaccyUITests: XCTestCase {
     let recentY = newest.frame.midY
     app.typeKey(.upArrow, modifierFlags: .command)
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
-    folders.scroll(byDeltaX: 0, deltaY: -20)
+    folders.scroll(byDeltaX: 0, deltaY: -96)
     XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(last.frame.maxY, folders.frame.maxY, accuracy: 1)
     XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
     let folderY = last.frame.midY
-    recents.scroll(byDeltaX: 0, deltaY: -20)
+    recents.scroll(byDeltaX: 0, deltaY: -216)
     XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
 
@@ -178,6 +180,8 @@ class MaccyUITests: XCTestCase {
     _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
     XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
     XCTAssertTrue(newest.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(first.frame.minY, folders.frame.minY, accuracy: 1)
+    XCTAssertEqual(newest.frame.minY, recents.frame.minY, accuracy: 1)
     app.typeKey(.upArrow, modifierFlags: [])
     XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 3), app.debugDescription)
     app.typeKey(.downArrow, modifierFlags: [])
@@ -200,7 +204,7 @@ class MaccyUITests: XCTestCase {
       let folders = app.scrollViews["history-groups-scroll-view"].firstMatch
       let recents = app.scrollViews["history-scroll-view"].firstMatch
       XCTAssertTrue(folders.waitForExistence(timeout: 5),app.debugDescription)
-      let first = folders.buttons.matching(identifier:"history-group-row").firstMatch
+      let first = folders.buttons["01 常用命令"].firstMatch
       hover(first)
       let members = app.scrollViews["history-group-members"].firstMatch
       XCTAssertTrue(members.waitForExistence(timeout: 4),app.debugDescription)
@@ -215,14 +219,18 @@ class MaccyUITests: XCTestCase {
       let latest = recents.descendants(matching:.any).matching(identifier:"copy-history-item").firstMatch
       XCTAssertTrue(latest.isHittable,app.debugDescription)
       let y = latest.frame.midY
-      folders.scroll(byDeltaX: 0, deltaY: -30)
+      folders.scroll(byDeltaX: 0, deltaY: -96)
       usleep(300000)
       let moved = XCTAttachment(screenshot:panel.screenshot())
       moved.name = "Scrolled-\(size)"
       moved.lifetime = .keepAlways
       add(moved)
       XCTAssertEqual(latest.frame.midY,y,accuracy:1)
-      XCTAssertFalse(first.exists && first.isHittable)
+      let fifth = folders.buttons["05 设计素材"].firstMatch
+      print("Maccy scrolled: \(size), fifth folder \(fifth.frame), recent before \(y) after \(latest.frame.midY)")
+      XCTAssertEqual(fifth.frame.minY, folders.frame.minY, accuracy: 1)
+      app.typeKey(.escape, modifierFlags: [])
+      XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
       app.terminate()
     }
   }
