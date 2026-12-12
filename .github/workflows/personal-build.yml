@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 160 -only-testing:MaccyUITests/MaccyUITests/testScrollLayout test | tee "$RUNNER_TEMP/ui.log"
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 160 -only-testing:MaccyUITests/MaccyUITests/testScrollLayout -only-testing:MaccyUITests/MaccyUITests/testIndependentGroupScrolling test | tee "$RUNNER_TEMP/ui.log"
       - name: Export test screenshots
         if: always()
         run: |

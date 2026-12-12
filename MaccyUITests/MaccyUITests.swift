@@ -131,7 +131,8 @@ class MaccyUITests: XCTestCase {
 
   func testIndependentGroupScrolling() async throws {
     continueAfterFailure = false
-    app.launchArguments += ["-windowSize", "[450,344]", "-openPreviewAutomatically", "NO"]
+    // NSArgumentDomain needs a quoted string for the JSON-encoded size.
+    app.launchArguments += ["-windowSize", #""[450,344]""#, "-openPreviewAutomatically", "NO"]
     app.launch()
     for number in 1...9 { copyToClipboard("Recent \(number)") }
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
@@ -153,6 +154,7 @@ class MaccyUITests: XCTestCase {
     let folders = app.scrollViews["history-groups-scroll-view"].firstMatch
     let recents = app.scrollViews["history-scroll-view"].firstMatch
     XCTAssertTrue(folders.waitForExistence(timeout: 3), app.debugDescription)
+    XCTAssertEqual(app.dialogs.firstMatch.frame.height, 344, accuracy: 1)
     XCTAssertLessThan(folders.frame.height, recents.frame.height)
     XCTAssertLessThanOrEqual(folders.frame.maxY, recents.frame.minY)
     let first = folders.buttons["Alpha"].firstMatch
@@ -190,7 +192,7 @@ class MaccyUITests: XCTestCase {
     continueAfterFailure = false
     let base = app.launchArguments
     for size in [488, 344] {
-      app.launchArguments = base + ["layout-fixture", "-ignoreEvents", "YES", "-windowSize", "[450,\(size)]", "-AppleLanguages", "(zh-Hans)", "-openPreviewAutomatically", "NO"]
+      app.launchArguments = base + ["layout-fixture", "-ignoreEvents", "YES", "-windowSize", #""[450,\#(size)]""#, "-AppleLanguages", "(zh-Hans)", "-openPreviewAutomatically", "NO"]
       app.launch()
       let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier:"com.kuromesi.MaccyPersonal").first)
       _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
@@ -210,16 +212,17 @@ class MaccyUITests: XCTestCase {
       print("Maccy layout: \(size) panel \(panel.frame), folders \(folders.frame), recents \(recents.frame), member list \(members.frame)")
       XCTAssertEqual(panel.frame.height,CGFloat(size),accuracy:2)
       XCTAssertEqual(folders.frame.height, size == 488 ? 96 : 48, accuracy:2)
-      let latest = items["周五下午三点开产品评审会"]
+      let latest = recents.descendants(matching:.any).matching(identifier:"copy-history-item").firstMatch
       XCTAssertTrue(latest.isHittable,app.debugDescription)
       let y = latest.frame.midY
       folders.scroll(byDeltaX: 0, deltaY: -30)
       usleep(300000)
-      XCTAssertEqual(latest.frame.midY,y,accuracy:1)
       let moved = XCTAttachment(screenshot:panel.screenshot())
       moved.name = "Scrolled-\(size)"
       moved.lifetime = .keepAlways
       add(moved)
+      XCTAssertEqual(latest.frame.midY,y,accuracy:1)
+      XCTAssertFalse(first.exists && first.isHittable)
       app.terminate()
     }
   }
