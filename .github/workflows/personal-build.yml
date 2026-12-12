@@ -2,7 +2,7 @@ name: Maccy Personal
 
 on:
   push:
-    branches: [build/group-icons-91]
+    branches: [build/group-icons-92]
   workflow_dispatch:
 
 permissions:
@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-      - name: Test group icon picker, reset and copy by alias
+      - name: Test direct icons, stationary tabs, reset and copy by alias
         shell: bash
         run: |
           set -euo pipefail

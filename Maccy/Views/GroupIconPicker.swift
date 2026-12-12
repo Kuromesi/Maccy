@@ -98,27 +98,13 @@ struct GroupIconPicker: View {
       .labelsHidden().pickerStyle(.segmented)
       .accessibilityIdentifier("group-icon-tabs")
 
-      if tab == .emoji {
-        emojiChoices
-      } else {
-        if tab == .symbol {
-          let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
-          LazyVGrid(columns: columns, spacing: 6) {
-            ForEach(Self.symbols, id: \.self) { symbol in
-              tile(selected: icon.glyph == symbol, tint: tint) {
-                icon = GroupIcon(glyph: symbol, tint: icon.tint)
-              } label: {
-                Image(systemName: symbol)
-                  .font(.system(size: symbol == "circle.fill" ? 11 : 15))
-                  .foregroundStyle(tint)
-              }
-              .accessibilityIdentifier("group-icon-\(symbol)")
-            }
-          }
-          Divider()
-        }
-        swatches
+      // Keep the popover anchored and the grids alive when switching tabs.
+      ZStack {
+        page(.folder) { folders }
+        page(.symbol) { symbolChoices }
+        page(.emoji) { emojiChoices }
       }
+      .transaction { $0.animation = nil }
     }
     .frame(width: 282)
     .padding(14)
@@ -127,14 +113,59 @@ struct GroupIconPicker: View {
     .accessibilityIdentifier("group-icon-picker")
   }
 
+  private func page<Content: View>(_ page: Tab, @ViewBuilder content: () -> Content) -> some View {
+    content()
+      .opacity(tab == page ? 1 : 0)
+      .allowsHitTesting(tab == page)
+      .accessibilityHidden(tab != page)
+  }
+
+  private var folders: some View {
+    LazyVGrid(columns: Array(repeating: GridItem(.fixed(66), spacing: 6), count: 4), spacing: 6) {
+      ForEach(Self.palette, id: \.rgb) { entry in
+        let tint = Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light)
+        tile(selected: icon.glyph == nil && icon.tint == entry.rgb, tint: tint, width: 66, height: 40) {
+          icon = GroupIcon(tint: entry.rgb)
+        } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "folder.fill").foregroundStyle(Color(groupTint: entry.rgb))
+              .shadow(color: .black.opacity(0.2), radius: 0.5, y: 0.5)
+            Text(entry.name).font(.caption).lineLimit(1)
+          }
+        }
+        .accessibilityLabel(Text(entry.name))
+        .accessibilityIdentifier("group-tint-\(String(entry.rgb, radix: 16))")
+      }
+    }
+  }
+
+  private var symbolChoices: some View {
+    let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
+    return VStack(spacing: 12) {
+      LazyVGrid(columns: columns, spacing: 6) {
+        ForEach(Self.symbols, id: \.self) { symbol in
+          tile(selected: icon.glyph == symbol, tint: tint, height: 35) {
+            icon = GroupIcon(glyph: symbol, tint: icon.tint)
+          } label: {
+            Image(systemName: symbol)
+              .font(.system(size: symbol == "circle.fill" ? 11 : 15))
+              .foregroundStyle(tint)
+          }
+          .accessibilityIdentifier("group-icon-\(symbol)")
+        }
+      }
+      Divider()
+      swatches
+    }
+  }
+
   private var swatches: some View {
     LazyVGrid(columns: columns, spacing: 6) {
       ForEach(Self.palette, id: \.rgb) { entry in
         let color = Color(groupTint: entry.rgb)
         let selected = icon.tint == entry.rgb
-        tile(selected: selected, tint: Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light)) {
-          let glyph = icon.isEmoji ? nil : icon.glyph
-          icon = GroupIcon(glyph: tab == .folder ? nil : glyph ?? "circle.fill", tint: entry.rgb)
+        tile(selected: selected, tint: Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light), height: 35) {
+          icon = GroupIcon(glyph: icon.isEmoji ? "circle.fill" : icon.glyph ?? "circle.fill", tint: entry.rgb)
         } label: {
           Circle().fill(color).frame(width: 16, height: 16)
             .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
@@ -181,17 +212,21 @@ struct GroupIconPicker: View {
         }
         .keyboardShortcut(.space, modifiers: [.control, .command])
       }
-      if !customEmoji.isEmpty && !GroupIcon.acceptsEmoji(customEmoji) {
-        Text("group_icon_input").font(.caption).foregroundStyle(.secondary)
+      .disabled(tab != .emoji)
+      .overlay(alignment: .bottomLeading) {
+        if !customEmoji.isEmpty && !GroupIcon.acceptsEmoji(customEmoji) {
+          Text("group_icon_input").font(.caption2).foregroundStyle(.red).offset(y: 13)
+        }
       }
     }
   }
 
   private func tile<Label: View>(
-    selected: Bool, tint: Color, action: @escaping () -> Void, @ViewBuilder label: () -> Label
+    selected: Bool, tint: Color, width: CGFloat = 30, height: CGFloat = 30,
+    action: @escaping () -> Void, @ViewBuilder label: () -> Label
   ) -> some View {
     Button(action: action) {
-      label().frame(width: 30, height: 30)
+      label().frame(width: width, height: height)
         .background(selected ? tint.opacity(0.14) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: 6))
         .overlay {
           if selected { RoundedRectangle(cornerRadius: 6).strokeBorder(tint, lineWidth: 1.25) }

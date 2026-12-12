@@ -13,13 +13,16 @@ struct HistoryGroupRow: View {
     let selected = appState.navigator.selectedGroup == group
     let showsActions = selected || browsing || hovered || changingIcon
     HStack(spacing: 0) {
+      GroupIconButton(group: group, isPresented: $changingIcon, browsing: browsing, selected: selected)
+        .padding(.leading, 5)
+        .accessibilityIdentifier("history-group-icon-edit")
+
       Button {
         appState.navigator.selectGroup(group)
         appState.navigator.lastMainRowPointer = NSEvent.mouseLocation
         if !appState.preview.state.isOpen { appState.preview.togglePreview() }
       } label: {
         HStack(spacing: 6) {
-          GroupIconView(icon: group.icon, browsing: browsing, selected: selected)
           Text(verbatim: group.name).lineLimit(1).truncationMode(.middle)
           Spacer()
           Text(count.formatted())
@@ -27,11 +30,12 @@ struct HistoryGroupRow: View {
             .foregroundStyle(selected ? Color.white : .secondary)
             .fixedSize()
         }
-        .padding(.leading, 9)
+        .padding(.leading, 2)
         .frame(maxWidth: .infinity, minHeight: Popup.itemHeight, alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .disabled(appState.editingText)
       .accessibilityLabel(Text(verbatim: group.name))
       .accessibilityValue(count == 0 ? Text("group_empty") : (browsing ? Text("group_expanded") : Text("group_collapsed")))
       .accessibilityAddTraits(selected ? .isSelected : [])
@@ -43,6 +47,7 @@ struct HistoryGroupRow: View {
         Image(systemName: "ellipsis")
       }
       .menuStyle(.borderlessButton)
+      .disabled(appState.editingText)
       .menuIndicator(.hidden)
       .fixedSize()
       .frame(width: Popup.itemHeight, height: Popup.itemHeight)
@@ -60,11 +65,36 @@ struct HistoryGroupRow: View {
     .contextMenu {
       HistoryGroupActions(group: group, changingIcon: $changingIcon)
     }
-    .disabled(appState.editingText)
     .excludeFromWindowMovableByBackground()
     .onHover { hovered = $0 }
     .hoverSelectionId(group.rowID, folder: group)
-    .popover(isPresented: $changingIcon, arrowEdge: .leading) {
+  }
+}
+
+struct GroupIconButton: View {
+  @Environment(AppState.self) private var appState
+  @State private var hovered = false
+  let group: HistoryGroup
+  @Binding var isPresented: Bool
+  var browsing = false
+  var selected = false
+
+  var body: some View {
+    Button {
+      appState.editGroupIcon($isPresented)
+    } label: {
+      GroupIconView(icon: group.icon, browsing: browsing, selected: selected)
+        .frame(width: 25, height: Popup.itemHeight)
+        .background(.primary.opacity(hovered ? 0.12 : 0), in: .rect(cornerRadius: 5))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(appState.editingText)
+    .onHover { hovered = $0 }
+    .help(Text("group_icon_change"))
+    .accessibilityLabel(Text("group_icon_change"))
+    .accessibilityValue(Text(verbatim: group.name))
+    .popover(isPresented: $isPresented, arrowEdge: .leading) {
       GroupIconPicker(name: group.name, icon: Binding(get: { group.icon }, set: { value in
         do {
           try Storage.shared.context.transaction { group.icon = value }
@@ -72,7 +102,7 @@ struct HistoryGroupRow: View {
           NSApp.presentError(error)
         }
       }))
-      .onAppear { appState.popup.dismissGroupIconPicker = { changingIcon = false } }
+      .onAppear { appState.popup.dismissGroupIconPicker = { isPresented = false } }
       .onDisappear {
         appState.popup.dismissGroupIconPicker = nil
         appState.isEditingItem = false
@@ -94,9 +124,7 @@ private struct HistoryGroupActions: View {
       appState.editGroup(.rename(group))
     }
     Button("group_icon_change", systemImage: "paintpalette") {
-      appState.isEditingItem = true
-      appState.preview.cancelAutoOpen()
-      changingIcon = true
+      appState.editGroupIcon($changingIcon)
     }
     Divider()
     Button(role: .destructive) {
