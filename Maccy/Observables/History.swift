@@ -153,6 +153,53 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func load() async throws {
+    #if DEBUG
+    if AppDelegate.isTesting, CommandLine.arguments.contains("layout-fixture") {
+      let context = Storage.shared.context
+      let names = ["常用命令", "工作链接", "文本模板", "项目路径", "设计素材", "会议记录", "产品文案", "开发文档", "待办事项", "代码片段", "常用邮箱", "旅行计划"]
+      let folders = (1...30).map { n in
+        let glyph: String? = n == 1 ? "terminal.fill" : (n == 3 ? "📝" : nil)
+        let color: Int? = [0x70D092, 0x53B1FF, 0xFF8527, 0x9E92FF][(n - 1) % 4]
+        let folder = HistoryGroup(name: String(format: "%02d ", n) + (n <= names.count ? names[n - 1] : "个人归档"),
+                                  icon: GroupIcon(glyph: glyph, tint: color))
+        context.insert(folder)
+        return folder
+      }
+      let titles = ["随手备忘","周五下午三点开产品评审会","npm install","https://github.com/Kuromesi/Maccy","~/Documents/Projects","把首页的留白再调小一点","#578FEA","设计走查清单.pdf","git pull --rebase","12 月产品迭代计划"]
+      let commands = ["启动开发服务","检查工作区","查看最近提交","运行单元测试","构建项目"]
+      let code = ["npm run dev","git status --short","git log -5 --oneline","npm test","npm run build"]
+      let counts = [50, 7, 8, 4, 12]
+      let date = Date.now
+      var n = 0
+      for category in 0...5 {
+        let total = category == 0 ? 31 : counts[category - 1]
+        for i in 0..<total {
+          let item = HistoryItem()
+          context.insert(item)
+          if category == 0 {
+            item.title = i < titles.count ? titles[i] : "复制记录 " + String(i)
+            if i == 0 { item.pin = "s" }
+          } else {
+            item.group = folders[category - 1]
+            if category == 1 && i < commands.count {
+              item.title = code[i]
+              item.alias = commands[i]
+            } else {
+              item.title = names[category - 1] + " · " + String(i + 1)
+            }
+          }
+          item.contents = [HistoryItemContent(type: "public.utf8-plain-text", value: Data(item.title.utf8))]
+          item.application = "com.apple.Terminal"
+          item.firstCopiedAt = date.addingTimeInterval(-50000)
+          item.lastCopiedAt = date.addingTimeInterval(-60 * Double(n))
+          item.numberOfCopies = i + 1
+          n += 1
+        }
+      }
+      try context.save()
+    }
+    #endif
+
     let descriptor = FetchDescriptor<HistoryItem>()
     let results = try Storage.shared.context.fetch(descriptor)
     groups = try Storage.shared.context.fetch(FetchDescriptor<HistoryGroup>(sortBy: [SortDescriptor(\.name)]))

@@ -66,6 +66,7 @@ class MaccyUITests: XCTestCase {
     try? "Hello world".write(to: file2, atomically: true, encoding: .utf8)
 
     app.launchArguments.append("enable-testing")
+    if name.contains("testScrollLayout") { return }
     setKeyboardShortcut("popup", keyCode: kVK_ANSI_C, modifiers: cmdKey | shiftKey)
     setKeyboardShortcut("pin", keyCode: kVK_ANSI_P, modifiers: optionKey)
     setKeyboardShortcut("delete", keyCode: kVK_Delete, modifiers: optionKey)
@@ -183,6 +184,44 @@ class MaccyUITests: XCTestCase {
     XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
     app.typeKey("1", modifierFlags: [.command])
     assertPasteboardStringEquals("Recent 8")
+  }
+
+  func testScrollLayout() async throws {
+    continueAfterFailure = false
+    let base = app.launchArguments
+    for size in [488, 344] {
+      app.launchArguments = base + ["layout-fixture", "-ignoreEvents", "YES", "-windowSize", "[450,\(size)]", "-AppleLanguages", "(zh-Hans)", "-openPreviewAutomatically", "NO"]
+      app.launch()
+      let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier:"com.kuromesi.MaccyPersonal").first)
+      _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+      let panel = app.dialogs.firstMatch
+      let folders = app.scrollViews["history-groups-scroll-view"].firstMatch
+      let recents = app.scrollViews["history-scroll-view"].firstMatch
+      XCTAssertTrue(folders.waitForExistence(timeout: 5),app.debugDescription)
+      let first = folders.buttons.matching(identifier:"history-group-row").firstMatch
+      hover(first)
+      let members = app.scrollViews["history-group-members"].firstMatch
+      XCTAssertTrue(members.waitForExistence(timeout: 4),app.debugDescription)
+      hover(members.descendants(matching:.any).matching(identifier:"copy-history-item").firstMatch)
+      let shot = XCTAttachment(screenshot: panel.screenshot())
+      shot.name = "Groups-\(size)"
+      shot.lifetime = .keepAlways
+      add(shot)
+      print("Maccy layout: \(size) panel \(panel.frame), folders \(folders.frame), recents \(recents.frame), member list \(members.frame)")
+      XCTAssertEqual(panel.frame.height,CGFloat(size),accuracy:2)
+      XCTAssertEqual(folders.frame.height, size == 488 ? 96 : 48, accuracy:2)
+      let latest = items["周五下午三点开产品评审会"]
+      XCTAssertTrue(latest.isHittable,app.debugDescription)
+      let y = latest.frame.midY
+      folders.scroll(byDeltaX: 0, deltaY: -30)
+      usleep(300000)
+      XCTAssertEqual(latest.frame.midY,y,accuracy:1)
+      let moved = XCTAttachment(screenshot:panel.screenshot())
+      moved.name = "Scrolled-\(size)"
+      moved.lifetime = .keepAlways
+      add(moved)
+      app.terminate()
+    }
   }
 
   func testCustomGroupIcon() async throws {
