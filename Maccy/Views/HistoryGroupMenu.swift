@@ -72,7 +72,11 @@ struct HistoryGroupRow: View {
           NSApp.presentError(error)
         }
       }))
-      .onDisappear { appState.isEditingItem = false }
+      .onAppear { appState.popup.dismissGroupIconPicker = { changingIcon = false } }
+      .onDisappear {
+        appState.popup.dismissGroupIconPicker = nil
+        appState.isEditingItem = false
+      }
     }
   }
 }
