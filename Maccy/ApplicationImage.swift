@@ -9,6 +9,10 @@ class ApplicationImage {
   private static let retryInterval: TimeInterval = 60 * 60
 
   let bundleIdentifier: String?
+  // ApplicationImageCache shares this lookup across all rows from the same app.
+  private(set) lazy var name: String? = bundleIdentifier.flatMap {
+    NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.deletingPathExtension().lastPathComponent
+  }
   private var image: NSImage?
   private var lastChecked: Date?
   private var eventSource: (any DispatchSourceFileSystemObject)?

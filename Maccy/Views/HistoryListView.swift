@@ -129,10 +129,18 @@ struct HistoryListView: View {
             .padding(.top, split > 0 ? 0 : topPadding)
             .padding(.bottom, scrollBottomPadding)
             .readHeight(appState, into: \.popup.listHeight)
+            .coordinateSpace(name: "recentRows")
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin in
+              appState.popup.recentContentOrigin = origin
+              appState.popup.recentContentMoved()
+            }
           }
           .contentMargins(.leading, 10, for: .scrollIndicators)
           .contentMargins(.top, split > 0 ? 0 : topPadding, for: .scrollIndicators)
           .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
+          .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            appState.popup.recentViewport = $0
+          }
           .accessibilityIdentifier("history-scroll-view")
         }
       }
@@ -235,6 +243,22 @@ struct HistoryListView: View {
           index: index,
           maximumThumbnailHeight: maximumThumbnailHeight
         )
+        .background {
+          // Resolve actual row bounds only when scrolling stops. Images have variable heights.
+          GeometryReader { row in
+            Color.clear.onReceive(appState.popup.recentScrollEnded) { point in
+              guard row.frame(in: .named("recentRows")).contains(point) else { return }
+              let navigator = appState.navigator
+              navigator.hoverSelectionWhileKeyboardNavigating = nil
+              navigator.isKeyboardNavigating = false
+              navigator.lastMainRowPointer = NSEvent.mouseLocation
+              if navigator.leadSelection != item.id {
+                navigator.selectWithoutScrolling(item: item)
+              }
+            }
+          }
+          .allowsHitTesting(false)
+        }
       case .group(let group, let count):
         HistoryGroupRow(group: group, count: count)
       }

@@ -115,7 +115,8 @@ struct HistoryItemView: View {
         } else if isGroupSidebarMember, item.isSelected {
           MeasuredSidebarTitle(id: item.id, title: item.title).layoutPriority(1)
         } else {
-          Text(verbatim: item.title).layoutPriority(isGroupSidebarMember || item.searchContext == nil ? 1 : 0)
+          Text(verbatim: isGroupSidebarMember ? item.title : item.rowTitle)
+            .layoutPriority(isGroupSidebarMember || item.searchContext == nil ? 1 : 0)
         }
         if !isGroupSidebarMember, let context = item.searchContext {
           HStack(spacing: 3) {
