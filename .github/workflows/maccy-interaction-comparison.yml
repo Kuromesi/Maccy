@@ -1,0 +1,35 @@
+name: Maccy 90 native hover and row menu
+on:
+  push:
+    branches: [test/responsive-groups-90]
+permissions:
+  contents: read
+jobs:
+  hover:
+    runs-on: xcode-27
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise native mouse hover, preview and menu
+        run: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          python3 .github/interaction-comparison/fixture.py
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/hover" -onlyUsePackageVersionsFromResolvedFile \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+            -only-testing:MaccyUITests/GroupHoverTimingQA/testHoverAndMemberMenu test
+      - name: Export screenshots
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/Hover.xcresult/Info.plist" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Hover.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Maccy-hover-90
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
