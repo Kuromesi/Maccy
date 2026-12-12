@@ -38,6 +38,7 @@ class Popup {
   }
 
   var listHeight: CGFloat = 0
+  var groupListHeight: CGFloat = 0
   var memberListHeight: CGFloat = 0
   var headerHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
@@ -45,11 +46,17 @@ class Popup {
   var footerHeight: CGFloat = 0
 
   var fixedHeight: CGFloat { headerHeight + extraTopHeight + extraBottomHeight + footerHeight }
-  var height: CGFloat { (fixedHeight + listHeight).rounded(.up) }
+  var height: CGFloat { (fixedHeight + groupListHeight + listHeight).rounded(.up) }
+
+  static func groupViewportHeight(count: Int, availableHeight: CGFloat) -> CGFloat {
+    let slots = max(1, (availableHeight / (3 * itemHeight)).rounded(.down))
+    return min(CGFloat(count), slots) * itemHeight
+  }
 
   var minimumHeight: CGFloat {
-    // Reserve space for 3 items
-    return fixedHeight + 3 * Popup.itemHeight
+    // At the minimum size both rows must fit alongside the divider and outer padding.
+    let splitMinimum = 2 * Self.itemHeight + 4 * Self.verticalSeparatorPadding + 1
+    return fixedHeight + max(3 * Self.itemHeight, groupListHeight > 0 ? splitMinimum : 0)
   }
 
   private var eventsMonitor: Any?

@@ -128,6 +128,63 @@ class MaccyUITests: XCTestCase {
     assertNotExists(items[file1.absoluteString.removingPercentEncoding!])
   }
 
+  func testIndependentGroupScrolling() async throws {
+    continueAfterFailure = false
+    app.launchArguments += ["-windowSize", "[450,344]", "-openPreviewAutomatically", "NO"]
+    app.launch()
+    for number in 1...9 { copyToClipboard("Recent \(number)") }
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    let url = try XCTUnwrap(running.bundleURL)
+    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    let create = app.buttons["history-create-group"].firstMatch
+    XCTAssertTrue(create.waitForExistence(timeout: 5))
+    let name = app.textFields["history-group-name"].firstMatch
+    for group in ["Alpha", "Beta", "Delta", "Omega"] {
+      create.click()
+      XCTAssertTrue(name.waitForExistence(timeout: 3))
+      name.typeText(group)
+      app.buttons["history-group-save"].firstMatch.click()
+      XCTAssertTrue(name.waitForNonExistence(timeout: 3))
+    }
+
+    let folders = app.scrollViews["history-groups-scroll-view"].firstMatch
+    let recents = app.scrollViews["history-scroll-view"].firstMatch
+    XCTAssertTrue(folders.waitForExistence(timeout: 3), app.debugDescription)
+    XCTAssertLessThan(folders.frame.height, recents.frame.height)
+    XCTAssertLessThanOrEqual(folders.frame.maxY, recents.frame.minY)
+    let first = folders.buttons["Alpha"].firstMatch
+    let last = folders.buttons["Omega"].firstMatch
+    let newest = items["Recent 9"]
+    XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    let recentY = newest.frame.midY
+    app.typeKey(.upArrow, modifierFlags: .command)
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
+    folders.scroll(byDeltaX: 0, deltaY: -20)
+    XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(newest.frame.midY, recentY, accuracy: 1)
+    let folderY = last.frame.midY
+    recents.scroll(byDeltaX: 0, deltaY: -20)
+    XCTAssertTrue(items["Recent 1"].wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertEqual(last.frame.midY, folderY, accuracy: 1)
+
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
+    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    XCTAssertTrue(newest.wait(for: \.isHittable, toEqual: true, timeout: 3), app.debugDescription)
+    app.typeKey(.upArrow, modifierFlags: [])
+    XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 3), app.debugDescription)
+    app.typeKey(.downArrow, modifierFlags: [])
+    XCTAssertTrue(newest.wait(for: \.isSelected, toEqual: true, timeout: 3), app.debugDescription)
+    search("Recent 8")
+    XCTAssertTrue(folders.waitForNonExistence(timeout: 3))
+    app.typeKey("1", modifierFlags: [.command])
+    assertPasteboardStringEquals("Recent 8")
+  }
+
   func testCustomGroupIcon() async throws {
     continueAfterFailure = false
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
