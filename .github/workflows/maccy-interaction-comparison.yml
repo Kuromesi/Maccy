@@ -1,4 +1,4 @@
-name: Maccy 90 copy and rename round trip on macOS 27
+name: Maccy 90 standalone right-click check on macOS 26
 on:
   push:
     branches: [test/responsive-groups-90]
@@ -6,8 +6,10 @@ permissions:
   contents: read
 jobs:
   hover:
-    runs-on: xcode-27
-    timeout-minutes: 16
+    runs-on: macos-26-intel
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Move a clipboard entry, rename it, search and verify the pasted original
@@ -16,7 +18,15 @@ jobs:
           sw_vers
           xcodebuild -version
           python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' \
+          (
+            until pid=$(pgrep -x Maccy); do sleep 2; done
+            sleep 50
+            if ps -p "$pid" -o comm= | grep -q '/Maccy.app/Contents/MacOS/Maccy'; then
+              sample "$pid" 2 -file "$RUNNER_TEMP/main-thread.txt"
+              sed -n '/Call graph:/,+68p' "$RUNNER_TEMP/main-thread.txt"
+            fi
+          ) &
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=x86_64' \
             -derivedDataPath "$RUNNER_TEMP/hover" -onlyUsePackageVersionsFromResolvedFile \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Hover.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
@@ -30,6 +40,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Maccy-roundtrip-90
+          name: Maccy-intel-90
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
