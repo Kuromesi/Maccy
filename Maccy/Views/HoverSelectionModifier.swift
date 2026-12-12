@@ -8,7 +8,7 @@ private struct HoverSelectionModifier: ViewModifier {
   let sidebarMember: HistoryItemDecorator?
 
   private var canSelect: Bool {
-    !appState.popup.isScrollingRecents && !appState.editingText && !appState.navigator.isDragAndDropInProgress
+    !appState.popup.isScrolling && !appState.editingText && !appState.navigator.isDragAndDropInProgress
       && !appState.navigator.isMultiSelectInProgress
   }
 

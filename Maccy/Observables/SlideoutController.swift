@@ -65,7 +65,7 @@ enum ResizingMode {
 @Observable
 class SlideoutController {
   let logger = Logger(label: "org.p0deje.Maccy")
-  private static let animationDuration = 0.25
+  private static let animationDuration = 0.18
 
   let onContentResize: (CGFloat) -> Void
   let onSlideoutResize: (CGFloat) -> Void
@@ -173,7 +173,7 @@ class SlideoutController {
     let expectedState = state
     NSAnimationContext.runAnimationGroup { context in
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      context.duration = Self.animationDuration
+      context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Self.animationDuration
       context.completionHandler = {
         guard self.transitionNumber == thisTransition, self.state == expectedState else { return }
         self.state = expectedState.animationDone()

@@ -75,7 +75,7 @@ extension SharedStateTests {
 
     @Test("A stationary wheel preserves keyboard selection and old momentum cannot take it back")
     func recentScrollInput() {
-      var scroll = RecentScroll()
+      var scroll = ScrollSelection()
       let point = CGPoint(x: 25, y: 50)
       let stationary = scroll.track(at: point, contentY: 0, momentum: false)
       let unchanged = scroll.finish(contentY: 0, interrupted: true)

@@ -39,6 +39,7 @@ private struct GroupPreviewView: View {
   @State private var truncatedTitle: UUID?
   @State private var groupTitleHeight = Popup.itemHeight
   @State private var memberContentHeight: CGFloat?
+  @State private var memberRegion = ScrollRegion()
   @State private var metadataItem: HistoryItemDecorator?
   @State private var changingIcon = false
 
@@ -92,15 +93,21 @@ private struct GroupPreviewView: View {
   private func memberList(measuresContent: Bool) -> some View {
     ScrollViewReader { scroll in
       ScrollView {
-        if measuresContent {
-          VStack(alignment: .leading, spacing: 0) { memberRows() }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { memberContentHeight = $0.rounded(.up) }
-        } else {
-          LazyVStack(alignment: .leading, spacing: 0) { memberRows() }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+          if measuresContent {
+            VStack(alignment: .leading, spacing: 0) { memberRows() }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { memberContentHeight = $0.rounded(.up) }
+          } else {
+            LazyVStack(alignment: .leading, spacing: 0) { memberRows() }
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
         }
+        .scrollContent(in: memberRegion, popup: appState.popup)
       }
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { memberRegion.viewport = $0 }
+      .onAppear { appState.popup.memberRegion = memberRegion }
+      .onDisappear { appState.popup.removeMemberRegion(memberRegion) }
       .accessibilityIdentifier("history-group-members")
       .onMouseMove {
         let navigator = appState.navigator
@@ -136,6 +143,7 @@ private struct GroupPreviewView: View {
         index: index,
         isGroupSidebarMember: true
       )
+      .scrollRow(member, in: memberRegion)
       .id(member.id)
     }
   }

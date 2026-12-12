@@ -294,6 +294,52 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(value)
   }
 
+  func testGroupMemberScrollSelection() async throws {
+    continueAfterFailure = false
+    app.launchArguments += compactWindowArguments
+    app.launch()
+    for number in 1...7 { copyToClipboard("Side \(number)") }
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let folder = app.buttons["history-group-row"].firstMatch
+    let members = app.scrollViews["history-group-members"].firstMatch
+    for number in (1...7).reversed() {
+      let row = items["Side \(number)"]
+      XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+      row.rightClick()
+      app.menuItems["Move to Group"].firstMatch.hover()
+      if number == 7 {
+        app.menuItems["Move to New Group…"].firstMatch.click()
+        let name = app.textFields["history-group-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.typeText("Commands")
+        app.buttons["history-group-save"].firstMatch.click()
+      } else {
+        app.menuItems["Commands"].firstMatch.click()
+      }
+      XCTAssertTrue(members.waitForExistence(timeout: 3), app.debugDescription)
+    }
+    hover(folder)
+    hover(members)
+    members.scroll(byDeltaX: 0, deltaY: members.frame.height)
+    let first = try assertSelectionUnderPointer(in: members).label
+    members.scroll(byDeltaX: 0, deltaY: -members.frame.height)
+    let selection = try assertSelectionUnderPointer(in: members)
+    XCTAssertNotEqual(selection.label, first)
+    let actions = app.menuButtons["history-member-actions"].firstMatch
+    XCTAssertTrue(actions.waitForExistence(timeout: 3))
+    XCTAssertEqual(actions.frame.midY, selection.frame.midY, accuracy: 1)
+    let screenshot = XCTAttachment(screenshot: app.dialogs.firstMatch.screenshot())
+    screenshot.name = "Group scroll selection"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+    let value = try XCTUnwrap(selection.label.components(separatedBy: ", ").first)
+    app.typeKey(.return, modifierFlags: [])
+    assertPasteboardStringEquals(value)
+  }
+
   @discardableResult
   private func assertSelectionUnderPointer(in list: XCUIElement) throws -> XCUIElement {
     let position = NSEvent.mouseLocation
@@ -354,7 +400,21 @@ class MaccyUITests: XCTestCase {
     symbol.click()
     XCTAssertTrue(symbol.isSelected)
     XCTAssertFalse(emoji.isSelected)
+    let blue = app.buttons["group-tint-1189fa"].firstMatch
+    blue.click()
+    XCTAssertTrue(blue.isSelected)
+    XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+    headerIcon.click()
+    XCTAssertTrue(mint.waitForExistence(timeout: 3))
+    XCTAssertTrue(mint.isSelected)
+    symbol.click()
+    blue.click()
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
+    XCTAssertTrue(blue.isSelected)
+    mint.click()
+    XCTAssertTrue(app.buttons["group-icon-terminal.fill"].firstMatch.isSelected)
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(mint.isSelected)
     capture("Symbol colors")
@@ -366,6 +426,9 @@ class MaccyUITests: XCTestCase {
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(bulb.isSelected)
     capture("Emoji grid")
+    symbol.click()
+    blue.click()
+    XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
     folder.rightClick()

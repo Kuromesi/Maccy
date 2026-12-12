@@ -30,6 +30,7 @@
 "group_icon_folder" = "文件夹";
 "group_icon_symbol" = "符号";
 "group_icon_input" = "输入一个 Emoji";
+"group_icon_invalid" = "每次只能输入一个表情";
 "group_icon_other" = "其他 Emoji…";
 "icon_green" = "绿色";
 "icon_mint" = "薄荷绿";

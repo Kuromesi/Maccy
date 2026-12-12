@@ -170,7 +170,7 @@ struct MoveToHistoryGroupMenu: View {
         } else if let glyph = group.icon.glyph, group.icon.isEmoji {
           Text(verbatim: "\(glyph)  \(group.name)")
         } else {
-          Label(group.name, systemImage: group.icon.glyph ?? (group.icon.tint == nil ? "folder" : "folder.fill"))
+          Label { Text(verbatim: group.name) } icon: { group.icon.menuImage }
         }
       }
       .disabled(current)

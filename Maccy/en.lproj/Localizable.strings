@@ -30,6 +30,7 @@
 "group_icon_folder" = "Folder";
 "group_icon_symbol" = "Symbol";
 "group_icon_input" = "Enter one emoji";
+"group_icon_invalid" = "Use one emoji at a time";
 "group_icon_other" = "More Emoji…";
 "icon_green" = "Green";
 "icon_mint" = "Mint";

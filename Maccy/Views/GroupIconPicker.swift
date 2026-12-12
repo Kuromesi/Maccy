@@ -1,11 +1,24 @@
 import SwiftUI
 
-private extension Color {
-  init(groupTint rgb: Int, onLightBackground: Bool = false) {
-    // Keep the original swatch, but give light glyphs enough contrast on white.
-    let scale = (onLightBackground ? 0.66 : 1.0) / 255
-    self.init(.sRGB, red: Double(rgb >> 16 & 255) * scale,
-              green: Double(rgb >> 8 & 255) * scale, blue: Double(rgb & 255) * scale)
+private extension Int {
+  var groupColor: NSColor {
+    NSColor(srgbRed: CGFloat(self >> 16 & 255) / 255, green: CGFloat(self >> 8 & 255) / 255,
+            blue: CGFloat(self & 255) / 255, alpha: 1)
+  }
+
+  var brightness: CGFloat {
+    let color = groupColor
+    return 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent
+  }
+}
+
+extension GroupIcon {
+  var menuImage: Image {
+    let name = glyph ?? (tint == nil ? "folder" : "folder.fill")
+    guard let tint, let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(paletteColors: [tint.groupColor])) else { return Image(systemName: name) }
+    image.isTemplate = false
+    return Image(nsImage: image).renderingMode(.original)
   }
 }
 
@@ -16,18 +29,21 @@ struct GroupIconView: View {
   var selected = false
 
   var body: some View {
-    let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
+    let tint = icon.tint.map { Color(nsColor: $0.groupColor) } ?? (selected ? .white : .primary)
+    let pale = (icon.tint?.brightness ?? 0) > 0.73
     Group {
       if let glyph = icon.glyph, icon.isEmoji {
         Text(verbatim: glyph).font(.system(size: 14)).fixedSize()
       } else if icon.glyph == "circle.fill" {
         Circle().fill(tint)
-          .overlay(Circle().strokeBorder(.white.opacity(selected ? 0.85 : 0.25), lineWidth: 0.75))
+          .overlay(Circle().strokeBorder(selected ? .white.opacity(0.85) : .black.opacity(0.15), lineWidth: 0.75))
           .frame(width: 10, height: 10)
       } else {
         Image(systemName: icon.glyph ?? (browsing || icon.tint != nil ? "folder.fill" : "folder"))
           .resizable().scaledToFit().frame(width: 15, height: 14)
-          .foregroundStyle(selected ? .white : tint)
+          .foregroundStyle(tint)
+          .shadow(color: selected && !pale ? .white.opacity(0.95) :
+                    (pale && colorScheme == .light ? .black.opacity(0.6) : .clear), radius: 0.65)
       }
     }
     .frame(width: 17, height: 17)
@@ -36,7 +52,17 @@ struct GroupIconView: View {
 }
 
 struct GroupIconPicker: View {
-  private enum Tab: Int { case folder, symbol, emoji }
+  private enum Tab: Int, CaseIterable {
+    case folder, symbol, emoji
+
+    var title: LocalizedStringKey {
+      switch self {
+      case .folder: "group_icon_folder"
+      case .symbol: "group_icon_symbol"
+      case .emoji: "Emoji"
+      }
+    }
+  }
   private static let symbols = [
     "circle.fill", "terminal.fill", "link", "doc.text.fill", "externaldrive.fill", "lightbulb.fill",
     "star.fill", "heart.fill", "bookmark.fill", "tray.full.fill", "cloud.fill", "briefcase.fill",
@@ -56,6 +82,8 @@ struct GroupIconPicker: View {
   @Environment(\.dismiss) private var dismiss
   @Binding private var icon: GroupIcon
   @State private var tab: Tab
+  @State private var pendingTint: Int?
+  private var symbolTint: Int? { pendingTint ?? icon.tint }
   @State private var customEmoji = ""
   @FocusState private var enteringEmoji: Bool
 
@@ -74,8 +102,7 @@ struct GroupIconPicker: View {
         Spacer()
         Button("group_icon_reset") {
           icon = GroupIcon()
-          tab = .folder
-          customEmoji = ""
+          switchTab(.folder)
         }
         .buttonStyle(.link)
         .fixedSize()
@@ -92,16 +119,25 @@ struct GroupIconPicker: View {
         .accessibilityIdentifier("group-icon-close")
       }
       HStack(spacing: 0) {
-        tabButton(.folder, "group_icon_folder")
-        tabButton(.symbol, "group_icon_symbol")
-        tabButton(.emoji, "Emoji")
+        ForEach(Tab.allCases, id: \.self) { target in
+          Button { switchTab(target) } label: { tabTitle(target) }
+            .accessibilityAddTraits(tab == target ? .isSelected : [])
+        }
       }
       .buttonStyle(TabStyle())
-      .background(alignment: .leading) {
-        RoundedRectangle(cornerRadius: 6).fill(Color.accentColor)
-          .frame(width: 70)
-          .offset(x: CGFloat(tab.rawValue) * 70)
-          .animation(tabAnimation, value: tab)
+      .overlay {
+        // The mask keeps the white text exactly inside the moving selection.
+        HStack(spacing: 0) {
+          ForEach(Tab.allCases, id: \.self) { tabTitle($0) }
+        }
+        .foregroundStyle(.white)
+        .background(Color.accentColor)
+        .mask(alignment: .leading) {
+          RoundedRectangle(cornerRadius: 6).frame(width: 70)
+            .offset(x: CGFloat(tab.rawValue) * 70)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
       }
       .padding(2)
       .background(.primary.opacity(0.07), in: .rect(cornerRadius: 8))
@@ -115,6 +151,7 @@ struct GroupIconPicker: View {
         page(.symbol) { symbolChoices }
         page(.emoji) { emojiChoices }
       }
+      .transaction { $0.animation = nil }
     }
     .frame(width: 282)
     .padding(14)
@@ -123,31 +160,29 @@ struct GroupIconPicker: View {
     .accessibilityIdentifier("group-icon-picker")
   }
 
-  private var tabAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.12) }
+  private func switchTab(_ target: Tab) {
+    enteringEmoji = false
+    customEmoji = ""
+    if target != .symbol { pendingTint = nil }
+    let slide = !reduceMotion && abs(target.rawValue - tab.rawValue) == 1
+    withAnimation(slide ? .easeInOut(duration: 0.12) : nil) { tab = target }
+  }
 
   private struct TabStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-      configuration.label.scaleEffect(configuration.isPressed ? 0.98 : 1)
+      configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
   }
 
-  private func tabButton(_ target: Tab, _ title: LocalizedStringKey) -> some View {
-    Button {
-      enteringEmoji = false
-      tab = target
-    } label: {
-      Text(title).fontWeight(.medium)
-        .foregroundStyle(tab == target ? Color.white : .primary)
-        .frame(width: 70, height: 24)
-        .contentShape(Rectangle())
-    }
-    .accessibilityAddTraits(tab == target ? .isSelected : [])
+  private func tabTitle(_ target: Tab) -> some View {
+    Text(target.title).fontWeight(.medium)
+      .frame(width: 70, height: 24)
+      .contentShape(Rectangle())
   }
 
   private func page<Content: View>(_ page: Tab, @ViewBuilder content: () -> Content) -> some View {
     content()
       .opacity(tab == page ? 1 : 0)
-      .animation(tabAnimation, value: tab)
       .allowsHitTesting(tab == page)
       .accessibilityHidden(tab != page)
   }
@@ -155,14 +190,13 @@ struct GroupIconPicker: View {
   private var folders: some View {
     LazyVGrid(columns: Array(repeating: GridItem(.fixed(52), spacing: 16), count: 4), spacing: 6) {
       ForEach(Self.palette, id: \.rgb) { entry in
-        let tint = Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light)
-        tile(selected: icon.glyph == nil && icon.tint == entry.rgb, tint: tint, width: 52, height: 40) {
+        tile(selected: icon.glyph == nil && icon.tint == entry.rgb, width: 52, height: 40) {
           icon = GroupIcon(tint: entry.rgb)
         } label: {
           Image(systemName: "folder.fill")
             .font(.system(size: 22))
-            .foregroundStyle(Color(groupTint: entry.rgb))
-            .shadow(color: .black.opacity(0.25), radius: 0.6, y: 0.5)
+            .foregroundStyle(Color(nsColor: entry.rgb.groupColor))
+            .shadow(color: .black.opacity(entry.rgb.brightness > 0.73 ? 0.55 : 0.2), radius: 0.7, y: 0.3)
         }
         .accessibilityLabel(Text(entry.name))
         .help(Text(entry.name))
@@ -172,16 +206,19 @@ struct GroupIconPicker: View {
   }
 
   private var symbolChoices: some View {
-    let tint = icon.tint.map { Color(groupTint: $0, onLightBackground: colorScheme == .light) } ?? .primary
+    let tint = symbolTint.map { Color(nsColor: $0.groupColor) } ?? .primary
+    let outline = colorScheme == .light && (symbolTint?.brightness ?? 0) > 0.73
     return VStack(spacing: 12) {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(Self.symbols, id: \.self) { symbol in
-          tile(selected: icon.glyph == symbol, tint: tint, height: 35) {
-            icon = GroupIcon(glyph: symbol, tint: icon.tint)
+          tile(selected: icon.glyph == symbol, height: 35) {
+            icon = GroupIcon(glyph: symbol, tint: symbolTint)
+            pendingTint = nil
           } label: {
             Image(systemName: symbol)
               .font(.system(size: symbol == "circle.fill" ? 11 : 15))
               .foregroundStyle(tint)
+              .shadow(color: outline ? .black.opacity(0.6) : .clear, radius: 0.65)
           }
           .accessibilityIdentifier("group-icon-\(symbol)")
         }
@@ -194,16 +231,20 @@ struct GroupIconPicker: View {
   private var swatches: some View {
     LazyVGrid(columns: columns, spacing: 6) {
       ForEach(Self.palette, id: \.rgb) { entry in
-        let color = Color(groupTint: entry.rgb)
-        let selected = icon.tint == entry.rgb
-        tile(selected: selected, tint: Color(groupTint: entry.rgb, onLightBackground: colorScheme == .light), height: 35) {
-          icon = GroupIcon(glyph: icon.isEmoji ? "circle.fill" : icon.glyph ?? "circle.fill", tint: entry.rgb)
+        let selected = symbolTint == entry.rgb
+        tile(selected: selected, outline: false, height: 35) {
+          if icon.glyph != nil && !icon.isEmoji {
+            icon.tint = entry.rgb
+          } else {
+            pendingTint = entry.rgb
+          }
         } label: {
-          Circle().fill(color).frame(width: 16, height: 16)
+          Circle().fill(Color(nsColor: entry.rgb.groupColor)).frame(width: 16, height: 16)
             .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
             .overlay {
               if selected {
-                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.black.opacity(0.78))
+                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                  .foregroundStyle(entry.rgb.brightness < 0.56 ? .white : .black.opacity(0.8))
               }
             }
         }
@@ -218,7 +259,7 @@ struct GroupIconPicker: View {
     VStack(spacing: 8) {
       LazyVGrid(columns: columns, spacing: 6) {
         ForEach(Self.emojis, id: \.self) { emoji in
-          tile(selected: icon.glyph == emoji, tint: .accentColor) {
+          tile(selected: icon.glyph == emoji) {
             customEmoji = ""
             icon = GroupIcon(glyph: emoji)
           } label: {
@@ -229,6 +270,9 @@ struct GroupIconPicker: View {
       }
       Divider()
       HStack {
+        if let glyph = icon.glyph, icon.isEmoji, !Self.emojis.contains(glyph), customEmoji.isEmpty {
+          Text(verbatim: glyph)
+        }
         TextField("group_icon_input", text: $customEmoji)
           .focused($enteringEmoji)
           .accessibilityIdentifier("group-emoji-input")
@@ -247,31 +291,33 @@ struct GroupIconPicker: View {
       .disabled(tab != .emoji)
       .overlay(alignment: .bottomLeading) {
         if !customEmoji.isEmpty && !GroupIcon.acceptsEmoji(customEmoji) {
-          Text("group_icon_input").font(.caption2).foregroundStyle(.red).offset(y: 13)
+          Text("group_icon_invalid").font(.caption2).foregroundStyle(.red).offset(y: 13)
         }
       }
     }
   }
 
   private func tile<Label: View>(
-    selected: Bool, tint: Color, width: CGFloat = 30, height: CGFloat = 30,
+    selected: Bool, outline: Bool = true, width: CGFloat = 30, height: CGFloat = 30,
     action: @escaping () -> Void, @ViewBuilder label: () -> Label
   ) -> some View {
     Button(action: action) { label().frame(width: width, height: height) }
-      .buttonStyle(TileStyle(selected: selected, tint: tint))
+      .buttonStyle(TileStyle(selected: selected && outline))
       .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private struct TileStyle: ButtonStyle {
     let selected: Bool
-    let tint: Color
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
       configuration.label
         .background(.primary.opacity(hovered ? 0.08 : 0), in: .rect(cornerRadius: 6))
         .overlay {
-          if selected { RoundedRectangle(cornerRadius: 6).strokeBorder(tint, lineWidth: 1.25) }
+          if selected || configuration.isPressed {
+            RoundedRectangle(cornerRadius: 6)
+              .strokeBorder(Color.accentColor.opacity(selected ? 1 : 0.55), lineWidth: 1.25)
+          }
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
