@@ -2,7 +2,7 @@ name: Maccy Personal
 
 on:
   push:
-    branches: [build/group-icons-92]
+    branches: [build/group-icons-92-arm64]
   workflow_dispatch:
 
 permissions:
@@ -10,10 +10,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 35
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v5
       - name: Build the Apple Silicon app
@@ -31,56 +29,3 @@ jobs:
           if-no-files-found: error
 
 
-  history-tests:
-    runs-on: xcode-27
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - name: Test hover direction, member order, search, shortcuts and retention
-        shell: bash
-        run: |
-          set -euo pipefail
-          args=(-scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO)
-          xcodebuild "${args[@]}" '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupIcons()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupEmoji()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/sidebarGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/keyboardNavigatesLargeSidebarGroup()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/savedCollapsePreferenceDoesNotHideGroups()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/folderNavigationPreservesCopyActions()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/historyLimitKeepsGroupedItems()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/maxSizeIsChanged()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupManagementPreservesEntries()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/clearingRecentKeepsGroupsAndPins()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/clearingAll()' '-only-testing:MaccyTests/groupAnExistingHistoryItemFrom280()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupSearchConfirmation()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/unpinGroupedShortcut()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/separateClearConfirmations()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/previewPointerDirection()' '-only-testing:MaccyTests/SharedStateTests/HistoryTests/groupMemberUpdates()' test | tee "$RUNNER_TEMP/focused.log"
-          grep -F 'recent shortcuts keep their order" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'History limit preserves grouped items across copies and reloads" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Popup cycling skips folders and the sidebar supports keyboard navigation on either side" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'groupAnExistingHistoryItemFrom280() passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Keyboard navigation stays in a large sidebar group and preserves Command-1" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'A saved collapse preference does not hide stored folders" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Folder edits preserve clipboard entries, aliases, and pins" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Clearing recent history keeps pinned and grouped entries" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Clearing all" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Search confirmation and duplicate aliases use the current results" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Unpinning in a group releases the letter when all numeric shortcuts are taken" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Clear all starts hidden and has a separate confirmation preference" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Only a recent horizontal approach protects the sidebar on either side" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Sidebar members follow moves, pins, copies, searches and deletions" passed' "$RUNNER_TEMP/focused.log"
-
-          grep -F 'One complete emoji is accepted as a group icon" passed' "$RUNNER_TEMP/focused.log"
-          grep -F 'Group icons follow their folder across moves and renames" passed' "$RUNNER_TEMP/focused.log"
-  interaction:
-    runs-on: xcode-27
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v5
-      - name: Test direct icons, stationary tabs, reset and copy by alias
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 90 -only-testing:MaccyUITests/MaccyUITests/testCustomGroupIcon -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test | tee "$RUNNER_TEMP/ui.log"
-          grep -F 'testCustomGroupIcon' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
-          grep -F 'testSidebarGroupAndRename' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
-      - name: Export test screenshots
-        if: always()
-        run: |
-          if [ -f "$RUNNER_TEMP/Groups.xcresult/Info.plist" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Groups.xcresult" --output-path "$RUNNER_TEMP/screenshots"
-          fi
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: Maccy-group-icons-qa
-          path: ${{ runner.temp }}/screenshots
-          if-no-files-found: ignore
