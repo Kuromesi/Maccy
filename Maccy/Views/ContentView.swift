@@ -46,6 +46,7 @@ struct ContentView: View {
             }
             .onMouseMove {
               let navigator = appState.navigator
+              if navigator.returningFromIconPicker && navigator.lastMainRowPointer == NSEvent.mouseLocation { return }
               if navigator.isKeyboardNavigating { navigator.isKeyboardNavigating = false }
               if appState.preview.state.isOpen && !appState.history.groups.isEmpty {
                 navigator.previewPath.record(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime)

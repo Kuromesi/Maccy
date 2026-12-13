@@ -17,7 +17,7 @@ enum PopupState {
 }
 
 // A wheel event alone doesn't imply that a different row moved under the pointer.
-struct RecentScroll {
+struct ScrollSelection {
   private var startY: CGFloat = 0
   private var point: CGPoint?
   private var ignoreMomentum = false
@@ -35,6 +35,14 @@ struct RecentScroll {
     defer { point = nil }
     return contentY == startY ? nil : point
   }
+}
+
+// Each list owns its geometry. Only the list under the pointer resolves a row at rest.
+final class ScrollRegion {
+  var viewport = CGRect.zero
+  var contentOrigin = CGPoint.zero
+  let locateRow = PassthroughSubject<CGPoint, Never>()
+  var hit: HistoryItemDecorator?
 }
 
 @Observable
@@ -84,13 +92,12 @@ class Popup {
 
   private var eventsMonitor: Any?
   @ObservationIgnored var dismissGroupIconPicker: (() -> Void)?
-  @ObservationIgnored var recentViewport = CGRect.zero
-  @ObservationIgnored var recentContentOrigin = CGPoint.zero
-  @ObservationIgnored private var recentScroll = RecentScroll()
+  let recentRegion = ScrollRegion()
+  @ObservationIgnored var memberRegion: ScrollRegion?
+  @ObservationIgnored private var activeRegion: ScrollRegion?
+  @ObservationIgnored private var scrollSelection = ScrollSelection()
   @ObservationIgnored private var pendingScroll: DispatchWorkItem?
-  @ObservationIgnored var recentHit: HistoryItemDecorator?
-  let locateRecentRow = PassthroughSubject<CGPoint, Never>()
-  var isScrollingRecents: Bool { pendingScroll != nil }
+  var isScrolling: Bool { activeRegion != nil }
 
   private var state: PopupState = .toggle
 
@@ -112,7 +119,7 @@ class Popup {
   }
 
   func reset() {
-    cancelRecentScroll()
+    cancelScroll()
     state = .toggle
     KeyboardShortcuts.enable(.popup)
   }
@@ -152,19 +159,19 @@ class Popup {
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
     if event.type == .mouseMoved {
-      if isScrollingRecents, event.deltaX != 0 || event.deltaY != 0 { cancelRecentScroll() }
+      if isScrolling, event.deltaX != 0 || event.deltaY != 0 { cancelScroll() }
       return event
     }
     switch event.type {
     case .keyDown:
-      if isScrollingRecents, KeyChord(event).usesCurrentSelection {
+      if isScrolling, KeyChord(event).usesCurrentSelection {
         // Never apply an action to a previous, off-screen row when the pointer is in a gap.
-        guard finishRecentScroll(interrupted: true) else { return nil }
+        guard finishScroll(interrupted: true) else { return nil }
       } else {
-        cancelRecentScroll()
+        cancelScroll()
       }
     case .leftMouseDown, .rightMouseDown:
-      cancelRecentScroll()
+      cancelScroll()
     default:
       break
     }
@@ -181,13 +188,16 @@ class Popup {
       if event.scrollingDeltaY != 0, let panel = AppState.shared.appDelegate?.panel, event.window === panel {
         let location = event.locationInWindow
         let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
-        if recentViewport.contains(point) {
-          guard recentScroll.track(at: point, contentY: recentContentOrigin.y, momentum: !event.momentumPhase.isEmpty)
-          else { return nil }
-          scheduleRecentSelection()
-        } else {
-          cancelRecentScroll()
+        let region = recentRegion.viewport.contains(point) ? recentRegion : memberRegion
+        guard let region, region.viewport.contains(point) else {
+          cancelScroll()
+          return event
         }
+        if isScrolling && activeRegion !== region { cancelScroll() }
+        guard scrollSelection.track(at: point, contentY: region.contentOrigin.y, momentum: !event.momentumPhase.isEmpty)
+        else { return nil }
+        activeRegion = region
+        scheduleScrollSelection()
       }
       return event
     case .keyDown:
@@ -200,40 +210,49 @@ class Popup {
   }
 
   // A page-sized wheel input can keep moving the content after the last event.
-  func recentContentMoved() {
-    if isScrollingRecents { scheduleRecentSelection() }
+  func contentMoved(in region: ScrollRegion) {
+    if activeRegion === region { scheduleScrollSelection() }
   }
 
-  private func scheduleRecentSelection() {
+  func removeMemberRegion(_ region: ScrollRegion) {
+    if activeRegion === region { cancelScroll() }
+    if memberRegion === region { memberRegion = nil }
+  }
+
+  private func scheduleScrollSelection() {
     pendingScroll?.cancel()
-    let work = DispatchWorkItem { [weak self] in self?.finishRecentScroll(interrupted: false) }
+    let work = DispatchWorkItem { [weak self] in self?.finishScroll(interrupted: false) }
     pendingScroll = work
     DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(55), execute: work)
   }
 
-  private func cancelRecentScroll() {
+  private func cancelScroll() {
     pendingScroll?.cancel()
     pendingScroll = nil
-    _ = recentScroll.finish(contentY: recentContentOrigin.y, interrupted: true)
+    _ = scrollSelection.finish(contentY: activeRegion?.contentOrigin.y ?? 0, interrupted: true)
+    activeRegion = nil
   }
 
   @discardableResult
-  private func finishRecentScroll(interrupted: Bool) -> Bool {
+  private func finishScroll(interrupted: Bool) -> Bool {
     pendingScroll?.cancel()
     pendingScroll = nil
-    guard let point = recentScroll.finish(contentY: recentContentOrigin.y, interrupted: interrupted) else { return true }
+    guard let region = activeRegion else { return true }
+    activeRegion = nil
+    let origin = region.contentOrigin
+    guard let point = scrollSelection.finish(contentY: origin.y, interrupted: interrupted) else { return true }
     let state = AppState.shared
     let navigator = state.navigator
     guard !isClosed(), !state.editingText, !navigator.isDragAndDropInProgress,
           !navigator.isMultiSelectInProgress else { return true }
-    guard recentViewport.contains(point) else { return false }
-    locateRecentRow.send(CGPoint(x: point.x - recentContentOrigin.x, y: point.y - recentContentOrigin.y))
-    guard let item = recentHit else { return false }
-    recentHit = nil
+    guard region.viewport.contains(point) else { return false }
+    region.locateRow.send(CGPoint(x: point.x - origin.x, y: point.y - origin.y))
+    guard let item = region.hit else { return false }
+    region.hit = nil
     navigator.hoverSelectionWhileKeyboardNavigating = nil
     navigator.isKeyboardNavigating = false
     if navigator.leadSelection != item.id { navigator.selectWithoutScrolling(item: item) }
-    navigator.lastMainRowPointer = NSEvent.mouseLocation
+    if region === recentRegion { navigator.lastMainRowPointer = NSEvent.mouseLocation }
     return true
   }
 

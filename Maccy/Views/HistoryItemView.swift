@@ -47,7 +47,10 @@ struct HistoryItemView: View {
     if appState.renamingItem == item {
       HistoryItemRenameView(item: item)
     } else if isGroupSidebarMember {
-      GroupMemberRow(item: item) { copyButton }
+      GroupMemberRow(item: item) {
+        copyButton
+        if !item.isSelected { actionPlaceholder }
+      }
     } else {
       ZStack(alignment: Alignment(horizontal: .groupActionColumn, vertical: .center)) {
         copyButton
@@ -71,18 +74,7 @@ struct HistoryItemView: View {
           }
           .foregroundStyle(.white)
         } else {
-          // A click in the action column before hover settles must not copy the row.
-          Color.clear
-            .frame(width: Popup.itemHeight * CGFloat(groupActionCount), height: Popup.itemHeight)
-            .contentShape(Rectangle())
-            .onTapGesture {
-              if NSEvent.modifierFlags.contains(.command) || appState.navigator.isMultiSelectInProgress {
-                performSelect()
-              } else {
-                appState.navigator.selectWithoutScrolling(item: item)
-              }
-            }
-            .accessibilityHidden(true)
+          actionPlaceholder
         }
       }
       .disabled(appState.renamingItem != nil)
@@ -97,6 +89,21 @@ struct HistoryItemView: View {
   }
 
   private var groupActionCount: Int { isGroupSidebarMember || item.item.group == nil ? 1 : 2 }
+
+  private var actionPlaceholder: some View {
+    // A click in the action column before hover settles must not copy the row.
+    Color.clear
+      .frame(width: Popup.itemHeight * CGFloat(groupActionCount), height: Popup.itemHeight)
+      .contentShape(Rectangle())
+      .onTapGesture {
+        if NSEvent.modifierFlags.contains(.command) || appState.navigator.isMultiSelectInProgress {
+          performSelect()
+        } else {
+          appState.navigator.selectWithoutScrolling(item: item)
+        }
+      }
+      .accessibilityHidden(true)
+  }
 
   private var copyButton: some View {
     let image = item.thumbnailImage

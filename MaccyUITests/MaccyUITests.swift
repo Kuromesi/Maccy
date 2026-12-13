@@ -203,6 +203,11 @@ class MaccyUITests: XCTestCase {
 
   func testStationaryWheelKeepsKeyboardSelection() async throws {
     continueAfterFailure = false
+    // Opening the preview can shift the whole panel. XCUI would then move the mouse to follow the row.
+    app.launchArguments += ["-openPreviewAutomatically", #"<plist version="1.0"><false/></plist>"#]
+    app.launch()
+    copyToClipboard(copy2)
+    copyToClipboard(copy1)
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.kuromesi.MaccyPersonal"
     ).first)
@@ -214,8 +219,11 @@ class MaccyUITests: XCTestCase {
     app.typeKey(.downArrow, modifierFlags: [])
     XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
     let origin = first.frame.origin
+    let pointer = NSEvent.mouseLocation
     first.scroll(byDeltaX: 0, deltaY: 3)
     XCTAssertEqual(first.frame.minY, origin.y, accuracy: 1)
+    XCTAssertEqual(NSEvent.mouseLocation, pointer)
+    XCTAssertTrue(second.isSelected, app.debugDescription)
     app.typeKey(.return, modifierFlags: [])
     assertPasteboardStringEquals(copy2)
   }
@@ -294,6 +302,67 @@ class MaccyUITests: XCTestCase {
     assertPasteboardStringEquals(value)
   }
 
+  func testGroupMemberScrollSelection() async throws {
+    continueAfterFailure = false
+    app.launchArguments += compactWindowArguments
+    app.launch()
+    for number in 1...7 { copyToClipboard("Side \(number)") }
+    let running = try XCTUnwrap(NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.kuromesi.MaccyPersonal"
+    ).first)
+    _ = try await NSWorkspace.shared.openApplication(at: try XCTUnwrap(running.bundleURL), configuration: .init())
+    let folder = app.buttons["history-group-row"].firstMatch
+    let members = app.scrollViews["history-group-members"].firstMatch
+    for number in (1...7).reversed() {
+      let row = items["Side \(number)"]
+      XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+      row.rightClick()
+      app.menuItems["Move to Group"].firstMatch.hover()
+      if number == 7 {
+        app.menuItems["Move to New Group…"].firstMatch.click()
+        let name = app.textFields["history-group-name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.typeText("Commands")
+        app.buttons["history-group-icon"].firstMatch.click()
+        let mint = app.buttons["group-tint-70d092"].firstMatch
+        XCTAssertTrue(mint.waitForExistence(timeout: 3))
+        mint.click()
+        let close = app.buttons["group-icon-close"].firstMatch
+        close.click()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+        app.buttons["history-group-save"].firstMatch.click()
+      } else {
+        let destination = app.menuItems["Commands"].firstMatch
+        if number == 6 {
+          XCTAssertTrue(destination.waitForExistence(timeout: 3))
+          let screenshot = XCTAttachment(screenshot: destination.screenshot())
+          screenshot.name = "Group menu icon"
+          screenshot.lifetime = .keepAlways
+          add(screenshot)
+        }
+        destination.click()
+      }
+      XCTAssertTrue(members.waitForExistence(timeout: 3), app.debugDescription)
+    }
+    hover(folder)
+    hover(members)
+    members.scroll(byDeltaX: 0, deltaY: members.frame.height)
+    let first = try assertSelectionUnderPointer(in: members).label
+    members.scroll(byDeltaX: 0, deltaY: -members.frame.height)
+    let selection = try assertSelectionUnderPointer(in: members)
+    XCTAssertNotEqual(selection.label, first)
+    let actions = app.menuButtons["history-member-actions"].firstMatch
+    XCTAssertTrue(actions.waitForExistence(timeout: 3))
+    XCTAssertEqual(actions.frame.midY, selection.frame.midY, accuracy: 1)
+    let screenshot = XCTAttachment(screenshot: app.dialogs.firstMatch.screenshot())
+    screenshot.name = "Group scroll selection"
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+    let value = try XCTUnwrap(selection.label.components(separatedBy: ", ").first)
+    app.typeKey(.return, modifierFlags: [])
+    assertPasteboardStringEquals(value)
+  }
+
   @discardableResult
   private func assertSelectionUnderPointer(in list: XCUIElement) throws -> XCUIElement {
     let position = NSEvent.mouseLocation
@@ -354,7 +423,24 @@ class MaccyUITests: XCTestCase {
     symbol.click()
     XCTAssertTrue(symbol.isSelected)
     XCTAssertFalse(emoji.isSelected)
+    let blue = app.buttons["group-tint-1189fa"].firstMatch
+    blue.click()
+    XCTAssertTrue(blue.isSelected)
+    XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
+    app.typeKey(.escape, modifierFlags: [])
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+    // The swatch can be directly over Quit. Closing the picker must not select it.
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertTrue(headerIcon.exists, app.debugDescription)
+    headerIcon.click()
+    XCTAssertTrue(mint.waitForExistence(timeout: 3))
+    XCTAssertTrue(mint.isSelected)
+    symbol.click()
+    blue.click()
     app.buttons["group-icon-terminal.fill"].firstMatch.click()
+    XCTAssertTrue(blue.isSelected)
+    mint.click()
+    XCTAssertTrue(app.buttons["group-icon-terminal.fill"].firstMatch.isSelected)
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(mint.isSelected)
     capture("Symbol colors")
@@ -366,8 +452,13 @@ class MaccyUITests: XCTestCase {
     XCTAssertEqual(close.frame.minY, anchor.y, accuracy: 1)
     XCTAssertTrue(bulb.isSelected)
     capture("Emoji grid")
+    symbol.click()
+    blue.click()
+    XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertTrue(headerIcon.exists, app.debugDescription)
     folder.rightClick()
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(bulb.waitForExistence(timeout: 3))

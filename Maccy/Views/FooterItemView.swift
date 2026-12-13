@@ -16,8 +16,8 @@ struct FooterItemView: View {
         Text(LocalizedStringKey(item.title))
       }
     }
-    .onHover { hovering in
-      if hovering && !appState.editingText && appState.preview.state.isOpen {
+    .onChange(of: item.isSelected) { _, selected in
+      if selected && !appState.navigator.isKeyboardNavigating && !appState.editingText && appState.preview.state.isOpen {
         appState.preview.togglePreview()
       }
     }

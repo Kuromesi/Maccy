@@ -132,17 +132,13 @@ struct HistoryListView: View {
             .padding(.top, split > 0 ? 0 : topPadding)
             .padding(.bottom, scrollBottomPadding)
             .readHeight(appState, into: \.popup.listHeight)
-            .coordinateSpace(name: "recentRows")
-            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin in
-              appState.popup.recentContentOrigin = origin
-              appState.popup.recentContentMoved()
-            }
+            .scrollContent(in: appState.popup.recentRegion, popup: appState.popup)
           }
           .contentMargins(.leading, 10, for: .scrollIndicators)
           .contentMargins(.top, split > 0 ? 0 : topPadding, for: .scrollIndicators)
           .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-            appState.popup.recentViewport = $0
+            appState.popup.recentRegion.viewport = $0
           }
           .accessibilityIdentifier("history-scroll-view")
         }
@@ -246,20 +242,34 @@ struct HistoryListView: View {
           index: index,
           maximumThumbnailHeight: maximumThumbnailHeight
         )
-        .background {
-          // Resolve actual row bounds only when scrolling stops. Images have variable heights.
-          GeometryReader { row in
-            Color.clear.onReceive(appState.popup.locateRecentRow) { point in
-              guard row.frame(in: .named("recentRows")).contains(point) else { return }
-              appState.popup.recentHit = item
-            }
-          }
-          .allowsHitTesting(false)
-        }
+        .scrollRow(item, in: appState.popup.recentRegion)
       case .group(let group, let count):
         HistoryGroupRow(group: group, count: count)
       }
     }
     .id(row.id)
+  }
+}
+
+extension View {
+  func scrollContent(in region: ScrollRegion, popup: Popup) -> some View {
+    coordinateSpace(name: ObjectIdentifier(region))
+      .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin in
+        region.contentOrigin = origin
+        popup.contentMoved(in: region)
+      }
+  }
+
+  func scrollRow(_ item: HistoryItemDecorator, in region: ScrollRegion) -> some View {
+    // Resolve actual row bounds only when scrolling stops. Images have variable heights.
+    background {
+      GeometryReader { row in
+        Color.clear.onReceive(region.locateRow) { point in
+          guard row.frame(in: .named(ObjectIdentifier(region))).contains(point) else { return }
+          region.hit = item
+        }
+      }
+      .allowsHitTesting(false)
+    }
   }
 }
