@@ -203,6 +203,11 @@ class MaccyUITests: XCTestCase {
 
   func testStationaryWheelKeepsKeyboardSelection() async throws {
     continueAfterFailure = false
+    // Opening the preview can shift the whole panel. XCUI would then move the mouse to follow the row.
+    app.launchArguments += ["-openPreviewAutomatically", #"<plist version="1.0"><false/></plist>"#]
+    app.launch()
+    copyToClipboard(copy2)
+    copyToClipboard(copy1)
     let running = try XCTUnwrap(NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.kuromesi.MaccyPersonal"
     ).first)
@@ -214,8 +219,11 @@ class MaccyUITests: XCTestCase {
     app.typeKey(.downArrow, modifierFlags: [])
     XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
     let origin = first.frame.origin
+    let pointer = NSEvent.mouseLocation
     first.scroll(byDeltaX: 0, deltaY: 3)
     XCTAssertEqual(first.frame.minY, origin.y, accuracy: 1)
+    XCTAssertEqual(NSEvent.mouseLocation, pointer)
+    XCTAssertTrue(second.isSelected, app.debugDescription)
     app.typeKey(.return, modifierFlags: [])
     assertPasteboardStringEquals(copy2)
   }
@@ -421,6 +429,9 @@ class MaccyUITests: XCTestCase {
     XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+    // The swatch can be directly over Quit. Closing the picker must not select it.
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertTrue(headerIcon.exists, app.debugDescription)
     headerIcon.click()
     XCTAssertTrue(mint.waitForExistence(timeout: 3))
     XCTAssertTrue(mint.isSelected)
@@ -446,6 +457,8 @@ class MaccyUITests: XCTestCase {
     XCTAssertFalse(app.buttons["group-icon-circle.fill"].firstMatch.isSelected)
     app.typeKey(.escape, modifierFlags: [])
     XCTAssertTrue(close.waitForNonExistence(timeout: 3), app.debugDescription)
+    XCTAssertTrue(folder.isSelected, app.debugDescription)
+    XCTAssertTrue(headerIcon.exists, app.debugDescription)
     folder.rightClick()
     app.menuItems["Change Icon…"].firstMatch.click()
     XCTAssertTrue(bulb.waitForExistence(timeout: 3))

@@ -105,6 +105,11 @@ struct GroupIconButton: View {
       .onAppear { appState.popup.dismissGroupIconPicker = { isPresented = false } }
       .onDisappear {
         appState.popup.dismissGroupIconPicker = nil
+        // Removing the popover exposes rows under a stationary pointer.
+        let navigator = appState.navigator
+        navigator.hoverSelectionWhileKeyboardNavigating = nil
+        navigator.isKeyboardNavigating = true
+        navigator.lastMainRowPointer = NSEvent.mouseLocation
         appState.isEditingItem = false
       }
     }
@@ -161,19 +166,19 @@ struct MoveToHistoryGroupMenu: View {
 
   @ViewBuilder private var destinations: some View {
     ForEach(appState.history.groups) { group in
-      let current = item.item.group == group
-      Button {
-        move(to: group.name)
-      } label: {
-        if current {
-          Label(group.name, systemImage: "checkmark")
-        } else if let glyph = group.icon.glyph, group.icon.isEmoji {
-          Text(verbatim: "\(glyph)  \(group.name)")
-        } else {
+      if item.item.group == group {
+        Button(group.name, systemImage: "checkmark") { move(to: group.name) }
+          .disabled(true)
+      } else if let glyph = group.icon.glyph, group.icon.isEmoji {
+        Button("\(glyph)  \(group.name)") { move(to: group.name) }
+      } else {
+        Button {
+          move(to: group.name)
+        } label: {
           Label { Text(verbatim: group.name) } icon: { group.icon.menuImage }
         }
+        .labelStyle(.titleAndIcon)
       }
-      .disabled(current)
     }
     if !appState.history.groups.isEmpty { Divider() }
     Button("group_new_and_move", systemImage: "folder.badge.plus") {
