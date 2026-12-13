@@ -47,12 +47,21 @@ class NavigationManager: ItemsContainer { // swiftlint:disable:this type_body_le
           let group = leadHistoryItem?.item.group, group == history.expandedGroup else { return nil }
     return group
   }
-  @ObservationIgnored var lastMainRowPointer: NSPoint?
+  @ObservationIgnored var lastMainRowPointer: NSPoint? {
+    didSet { returningFromIconPicker = false }
+  }
+  @ObservationIgnored var returningFromIconPicker = false
   @ObservationIgnored var previewPath = PreviewPointerPath()
 
   var pointerIsHeadingToPreview: Bool {
     let preview = AppState.shared.preview
     guard preview.state.isOpen, let origin = lastMainRowPointer else { return false }
+    // The first move after dismissal can cross the footer before we have two motion samples.
+    if returningFromIconPicker {
+      let point = NSEvent.mouseLocation
+      let toward = preview.placement == .left ? origin.x - point.x : point.x - origin.x
+      return toward >= abs(point.y - origin.y)
+    }
     return previewPath.isHeading(
       toward: preview.placement, from: origin, to: NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime
     )

@@ -35,7 +35,7 @@ private struct HoverSelectionModifier: ViewModifier {
             guard NSApp.currentEvent?.type == .mouseMoved || NSApp.currentEvent?.type == .mouseEntered else { return }
             navigator.isKeyboardNavigating = false
           }
-          if navigator.isKeyboardNavigating {
+          if navigator.isKeyboardNavigating && !navigator.returningFromIconPicker {
             navigator.hoverSelectionWhileKeyboardNavigating = id
           } else {
             updateHover()

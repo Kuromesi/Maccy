@@ -61,6 +61,30 @@ jobs:
           grep -F 'Recent rows bound long labels and share app names without changing the original" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'A match after the first 500 characters stays visible without changing the title" passed' "$RUNNER_TEMP/focused.log"
           grep -F 'A stationary wheel preserves keyboard selection and old momentum cannot take it back" passed' "$RUNNER_TEMP/focused.log"
+  icons:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test group icon editing and dismissal
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -only-testing:MaccyUITests/MaccyUITests/testCustomGroupIcon test | tee "$RUNNER_TEMP/ui.log"
+          grep -F 'testCustomGroupIcon' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
+      - name: Export test screenshots
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/Groups.xcresult/Info.plist" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Groups.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+          fi
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Maccy-icon-qa
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
   interaction:
     runs-on: xcode-27
     timeout-minutes: 20
@@ -71,11 +95,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'import json; f="Maccy.xctestplan"; p=json.load(open(f)); del p["defaultOptions"]["testRepetitionMode"]; json.dump(p,open(f,"w"))'
-          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -only-testing:MaccyUITests/MaccyUITests/testStationaryWheelKeepsKeyboardSelection -only-testing:MaccyUITests/MaccyUITests/testRecentScrollSelection -only-testing:MaccyUITests/MaccyUITests/testGroupMemberScrollSelection -only-testing:MaccyUITests/MaccyUITests/testIndependentGroupScrolling -only-testing:MaccyUITests/MaccyUITests/testCustomGroupIcon -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test | tee "$RUNNER_TEMP/ui.log"
+          xcodebuild -scheme Maccy -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/tests" -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Groups.xcresult" -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -only-testing:MaccyUITests/MaccyUITests/testStationaryWheelKeepsKeyboardSelection -only-testing:MaccyUITests/MaccyUITests/testRecentScrollSelection -only-testing:MaccyUITests/MaccyUITests/testGroupMemberScrollSelection -only-testing:MaccyUITests/MaccyUITests/testIndependentGroupScrolling -only-testing:MaccyUITests/MaccyUITests/testSidebarGroupAndRename test | tee "$RUNNER_TEMP/ui.log"
           grep -F 'testRecentScrollSelection' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
           grep -F 'testGroupMemberScrollSelection' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
           grep -F 'testIndependentGroupScrolling' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
-          grep -F 'testCustomGroupIcon' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
           grep -F 'testSidebarGroupAndRename' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
           grep -F 'testStationaryWheelKeepsKeyboardSelection' "$RUNNER_TEMP/ui.log" | grep -F 'passed'
       - name: Export test screenshots

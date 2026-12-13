@@ -110,6 +110,7 @@ struct GroupIconButton: View {
         navigator.hoverSelectionWhileKeyboardNavigating = nil
         navigator.isKeyboardNavigating = true
         navigator.lastMainRowPointer = NSEvent.mouseLocation
+        navigator.returningFromIconPicker = appState.preview.state.isOpen
         appState.isEditingItem = false
       }
     }
